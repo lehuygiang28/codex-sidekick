@@ -1,10 +1,12 @@
 # Cursor Codex Connector
 
-Route the official Codex sidebar through 9Router from Cursor or Grok Build. Use the **9Router** dashboard to configure a gateway, map models, test streaming, and generate Codex configuration. Cursor's built-in Chat and Agent can continue using their native routing with OpenAI BYOK off.
+Keep Composer or Grok as your main Cursor agent and use `/ccc` to delegate selected tasks to a model routed through [9Router](https://github.com/decolua/9router). The **9Router** dashboard manages saved routes, tests streaming, and optionally generates configuration for the official Codex extension.
+
+Independent project maintained by [Lê Huy Giang](https://github.com/lehuygiang28). [MIT license](LICENSE).
 
 ## Install and open
 
-From **Extensions → … → Install from VSIX**, select `cursor-codex-connector.vsix`. Alternatively:
+Build `cursor-codex-connector.vsix` with `npm ci` and `npm run package`. In Cursor, open **Extensions → … → Install from VSIX** and select the file, or run:
 
 ```sh
 cursor --install-extension cursor-codex-connector.vsix
@@ -23,7 +25,7 @@ Install the official Codex extension (`openai.chatgpt`) separately to run Codex 
 
 Under **Gateway settings → Edit My Cursor Models**, paste comma-separated names or exact IDs from the Cursor picker. These local references appear before the bundled examples. Preserve slashes in IDs such as `team/openai/gpt-review`; matching for a qualified ID requires the complete ID. The bundled examples do not describe your account's enabled models or guarantee availability on 9Router.
 
-Drag the grip at the left of a route to reorder it, or use **More actions → Move up / Move down**. Clear the filter before reordering. The order is saved locally and only affects the dashboard display.
+Drag the grip at the left of a route to reorder it, or use **More actions → Move up / Move down**. Clear the filter before reordering. The dashboard and MCP route list use the same saved order.
 
 Use the switch on a route to disable its MCP delegation, streaming test, and setup actions, or pause all saved routes with **Connector routing**. Both switches preserve mappings and order. They do not change existing Codex TOML or Cursor BYOK settings. Select **Restore native settings** for instructions to undo settings you previously applied in either client.
 
@@ -46,7 +48,7 @@ The local Streamable HTTP server exposes `list_routes` and `delegate_to_gpt` as 
 3. If authentication is required, make `NINE_ROUTER_API_KEY` available to the Cursor process and fully restart it. The Connector's stored key is used for its catalog and probe requests; Codex reads its own environment. Generated TOML contains the variable name only.
 4. Start a new Codex thread. Send a short prompt, then verify the target in 9Router's request or usage logs. Try a tool call to verify your gateway supports the full workflow.
 
-Keep **Use OpenAI API Key** and **Override OpenAI Base URL** off in Cursor for this setup. For an optional native Cursor picker integration, use an isolated editor profile. A saved route does not create a 9Router server alias or change Cursor's native picker.
+Keep **Use OpenAI API Key** and **Override OpenAI Base URL** off in Cursor for this setup. A saved route does not create a 9Router server alias or change Cursor's native picker. If you use the optional **Set Up Cursor Model Picker** command, follow its guidance in a separate editor profile: Cursor's OpenAI Base URL override is global.
 
 ## Development
 
@@ -64,4 +66,4 @@ npm run package
 - `npm run package` builds `cursor-codex-connector.vsix`. Run `npm run build` to produce `dist/` without packaging.
 - `test/cursor-host.js` is the Cursor host smoke test. Launch Cursor with an isolated `--user-data-dir`, the VSIX installation directory as `--extensionDevelopmentPath`, and the absolute test file as `--extensionTestsPath`.
 
-`src/extension.ts` registers commands, `src/router-ui.ts` owns routes and interactive workflows, `src/gateway.ts` handles protocols, and `src/sidebar.ts` connects the dashboard in `webview/` to the host. Connection settings, local references, and cached model IDs stay in extension storage. API keys stay in editor SecretStorage; the dashboard receives only whether a key is saved. The extension does not query Cursor APIs or read Cursor's private storage.
+[`src/extension.ts`](src/extension.ts) registers commands and connects the local MCP server to Cursor through its public extension API. [`src/router-ui.ts`](src/router-ui.ts) owns route state, [`src/mcp.ts`](src/mcp.ts) exposes the delegation tools, and [`src/gateway.ts`](src/gateway.ts) implements gateway requests. Connection settings, local references, and cached model IDs stay in extension storage. The gateway key is stored in editor SecretStorage and used to authenticate gateway requests; the dashboard only receives whether a key is saved.
