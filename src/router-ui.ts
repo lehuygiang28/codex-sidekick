@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { baseUrl, codexConfig, listModels, testGateway, NINE_ROUTER } from './gateway';
+import { baseUrl, codexConfig, listModels, streamGateway, testGateway, NINE_ROUTER } from './gateway';
 import { referenceModels, parseLocalModels, routeAlias, modelIdentity, matchingTargets, type CursorModel } from './cursor-models';
 import { dashboardViewId, registerDashboard } from './sidebar';
 
@@ -29,6 +29,33 @@ const gatewayCatalogTtl = 30 * 60 * 1000;
 const envKey = 'NINE_ROUTER_API_KEY';
 const secretKey = (endpoint: string) => `nineRouterKey:${endpoint}`;
 const defaultConnection: Connection = { endpoint: NINE_ROUTER, routes: [] };
+
+export function createDelegation(context: vscode.ExtensionContext) {
+  const getConnection = () => context.globalState.get(stateKey, defaultConnection);
+  const resolveRoute = (connection: Connection, alias: string) => {
+    if (connection.paused) throw new Error('Resume Connector routing in the 9Router sidebar first.');
+    const route = connection.routes.find((item) => item.alias === alias && !item.disabled);
+    if (!route) throw new Error('The route is unknown or disabled. Call list_routes to see enabled aliases.');
+    return route;
+  };
+  return {
+    list() {
+      const { paused, routes } = getConnection();
+      return { paused: Boolean(paused), routes: paused ? [] : routes.filter((route) => !route.disabled).map(({ alias, model }) => ({ alias, model })) };
+    },
+    async run(alias: string, task: string, contextText: string | undefined, signal: AbortSignal) {
+      const connection = getConnection();
+      resolveRoute(connection, alias);
+      const apiKey = await context.secrets.get(secretKey(connection.endpoint));
+      const latest = getConnection();
+      if (latest.endpoint !== connection.endpoint) throw new Error('The gateway changed. List the routes again before retrying.');
+      const { model } = resolveRoute(latest, alias);
+      const prompt = contextText ? `Task:\n${task}\n\nContext:\n${contextText}` : task;
+      const result = await streamGateway({ endpoint: baseUrl(latest.endpoint), model, apiKey, protocol: 'responses', prompt, signal });
+      return { alias, requestedModel: model, ...result };
+    },
+  };
+}
 
 export async function showDocument(language: string, content: string) {
   const document = await vscode.workspace.openTextDocument({ language, content });
@@ -220,7 +247,7 @@ async function toggleRouting(context: vscode.ExtensionContext) {
 function showRestoreGuide() {
   return showDocument('markdown', `# Restore your original routing
 
-The Connector switch pauses saved-route actions. It does not change settings in the official Codex or Cursor clients.
+The Connector switch pauses MCP delegation and saved-route actions. It does not change settings in the official Codex or Cursor clients.
 
 ## Codex sidebar and CLI
 

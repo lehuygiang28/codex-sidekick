@@ -25,7 +25,17 @@ Under **Gateway settings → Edit My Cursor Models**, paste comma-separated name
 
 Drag the grip at the left of a route to reorder it, or use **More actions → Move up / Move down**. Clear the filter before reordering. The order is saved locally and only affects the dashboard display.
 
-Use the switch on a route to disable its streaming test and setup actions, or pause all saved routes with **Connector routing**. Both switches preserve mappings and order. They do not change existing Codex TOML or Cursor BYOK settings. Select **Restore native settings** for instructions to undo settings you previously applied in either client.
+Use the switch on a route to disable its MCP delegation, streaming test, and setup actions, or pause all saved routes with **Connector routing**. Both switches preserve mappings and order. They do not change existing Codex TOML or Cursor BYOK settings. Select **Restore native settings** for instructions to undo settings you previously applied in either client.
+
+### Delegate to 9Router from Cursor Agent with `/ccc`
+
+In a trusted local Cursor workspace, keep Cursor OpenAI BYOK and the Base URL override off and select **Composer** or **Grok** in Cursor Agent. At startup the extension registers the local MCP server and installs the skill to `~/.cursor/skills/ccc/SKILL.md` if no file exists there. If the slash menu has not picked it up yet, reload the window. Enter `/ccc` by itself to list the enabled aliases, or give it a task:
+
+```text
+/ccc Ask gpt-review to review this diff, then summarize its findings.
+```
+
+Use an alias from **9Router → Model routes**. `/ccc` reads the current routes at runtime. Cursor may ask you to approve the MCP call. Only the submitted task and selected context go to the configured gateway, and the result returns to the current chat. The model runs as an external reviewer or planner, without direct access to your filesystem, shell, or editing tools.
 
 ## Use a route in Codex
 

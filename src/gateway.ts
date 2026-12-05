@@ -62,8 +62,13 @@ export async function listModels({ endpoint, apiKey }: GatewayConnection): Promi
 }
 
 export async function testGateway({ endpoint, model, protocol, apiKey }: GatewayConnection & { model: string; protocol: Protocol }) {
+  await streamGateway({ endpoint, model, protocol, apiKey, prompt: 'Reply with the single word OK.' });
+}
+
+export async function streamGateway({ endpoint, model, protocol, apiKey, prompt, signal }: GatewayConnection & {
+  model: string; protocol: Protocol; prompt: string; signal?: AbortSignal;
+}) {
   const responses = protocol === 'responses';
-  const prompt = 'Reply with the single word OK.';
   const body = {
     model,
     stream: true,
@@ -75,7 +80,7 @@ export async function testGateway({ endpoint, model, protocol, apiKey }: Gateway
   const response = await fetch(`${endpoint}/${responses ? 'responses' : 'chat/completions'}`, {
     method: 'POST',
     redirect: 'error',
-    signal: AbortSignal.timeout(30_000),
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(50_000)]) : AbortSignal.timeout(30_000),
     headers: {
       'Content-Type': 'application/json',
       Accept: 'text/event-stream',
@@ -91,14 +96,14 @@ export async function testGateway({ endpoint, model, protocol, apiKey }: Gateway
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
-  let hasText = false;
+  let text = '';
   let receivedBytes = 0;
   try {
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
       receivedBytes += value.byteLength;
-      if (receivedBytes > 1_000_000) throw new Error('Gateway stream exceeded the probe size limit.');
+      if (receivedBytes > 1_000_000) throw new Error('Gateway stream exceeded the size limit.');
       buffer += decoder.decode(value, { stream: true });
       let boundary;
       while ((boundary = /(?:\r\n|\n)\r?\n/.exec(buffer))) {
@@ -107,9 +112,9 @@ export async function testGateway({ endpoint, model, protocol, apiKey }: Gateway
         const data = frame.split(/\r?\n/).filter((line) => line.startsWith('data:'))
           .map((line) => line.slice(5).trimStart()).join('\n');
         if (!data) continue;
-        if (!responses && data === '[DONE]' && hasText) return;
+        if (!responses && data === '[DONE]' && text) return { text };
         if (data === '[DONE]') break;
-        let event: { error?: unknown; type?: string; delta?: unknown; choices?: { delta?: { content?: unknown } }[] } | null;
+        let event: { error?: unknown; type?: string; delta?: unknown; response?: { model?: unknown }; choices?: { delta?: { content?: unknown } }[] } | null;
         try {
           event = JSON.parse(data);
         } catch {
@@ -118,9 +123,16 @@ export async function testGateway({ endpoint, model, protocol, apiKey }: Gateway
         if (event?.error || ['error', 'response.failed', 'response.incomplete'].includes(event?.type ?? '')) {
           throw new Error('Gateway reported an error or incomplete response in the stream.');
         }
-        if (responses && event?.type === 'response.output_text.delta' && event.delta) hasText = true;
-        if (responses && event?.type === 'response.completed' && hasText) return;
-        if (!responses && event?.choices?.some((choice) => choice.delta?.content)) hasText = true;
+        if (responses && event?.type === 'response.output_text.delta' && typeof event.delta === 'string') text += event.delta;
+        if (responses && event?.type === 'response.completed' && text) {
+          const reportedModel = event.response?.model;
+          return { text, reportedModel: typeof reportedModel === 'string' ? reportedModel : undefined };
+        }
+        if (!responses) {
+          for (const choice of event?.choices ?? []) {
+            if (typeof choice.delta?.content === 'string') text += choice.delta.content;
+          }
+        }
       }
     }
     throw new Error('The stream ended without both text and the expected completion event.');

@@ -1,6 +1,41 @@
 import * as vscode from 'vscode';
+import { copyFile, mkdir } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import { baseUrl, codexConfig, testGateway, OPENROUTER_CURSOR, OPENROUTER_CODEX, VERCEL_CURSOR, NINE_ROUTER, type Protocol } from './gateway';
-import { createRouterSidebar, showDocument } from './router-ui';
+import { createDelegation, createRouterSidebar, showDocument } from './router-ui';
+import { startDelegationServer } from './mcp';
+
+interface CursorApi {
+  mcp?: {
+    registerServer(config: { name: string; server: { url: string } }): void;
+    unregisterServer(name: string): void;
+  };
+}
+
+async function registerCursorDelegation(context: vscode.ExtensionContext) {
+  const { mcp } = (vscode as typeof vscode & { cursor?: CursorApi }).cursor ?? {};
+  if (typeof mcp?.registerServer !== 'function' || typeof mcp.unregisterServer !== 'function') return;
+  const name = 'cursor-codex-connector';
+  const server = await startDelegationServer(createDelegation(context));
+  try {
+    mcp.registerServer({ name, server: server.config });
+  } catch (error) {
+    server.dispose();
+    throw error;
+  }
+  context.subscriptions.push({ dispose: () => mcp.unregisterServer(name) }, server);
+
+  // Cursor 3.33 exposes MCP registration but does not expose plugin-path registration.
+  const skillDir = join(homedir(), '.cursor', 'skills', 'ccc');
+  await mkdir(skillDir, { recursive: true });
+  try {
+    await copyFile(join(context.extensionPath, 'skills', 'ccc', 'SKILL.md'), join(skillDir, 'SKILL.md'), constants.COPYFILE_EXCL);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+  }
+}
 
 async function askRoute(protocol: Protocol) {
   const cursor = protocol === 'cursor';
@@ -108,4 +143,11 @@ export function activate(context: vscode.ExtensionContext) {
       }
     }));
   }
+  const registerDelegation = () => registerCursorDelegation(context).catch((error: unknown) => {
+    const detail = error instanceof Error ? error.message : 'Unknown error';
+    console.warn(`Cursor Codex Connector: could not start /ccc: ${detail}`);
+    void vscode.window.showWarningMessage('Cursor Codex Connector could not start the local /ccc MCP integration.');
+  });
+  if (vscode.workspace.isTrusted) return registerDelegation();
+  context.subscriptions.push(vscode.workspace.onDidGrantWorkspaceTrust(() => void registerDelegation()));
 }
