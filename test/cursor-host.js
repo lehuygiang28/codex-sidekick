@@ -12,7 +12,7 @@ exports.run = async function run() {
     assert.ok(commands.includes(`cursorCodex.${command}`), `Missing command ${command}`);
   }
   const manifest = extension.packageJSON.contributes;
-  assert.equal(manifest.viewsContainers.activitybar[0].title, '9Router');
+  assert.equal(manifest.viewsContainers.activitybar[0].title, 'Model Gateway');
   assert.deepEqual(manifest.views.cursorCodexRouter, [{ id: 'cursorCodex.dashboard', type: 'webview', name: 'Routing Dashboard' }]);
   await vscode.commands.executeCommand('cursorCodex.open');
   const closing = setTimeout(() => {

@@ -1,7 +1,6 @@
 export const OPENROUTER_CURSOR = 'https://openrouter.ai/api/v1/cursor';
 export const OPENROUTER_CODEX = 'https://openrouter.ai/api/v1';
 export const VERCEL_CURSOR = 'https://ai-gateway.vercel.sh/cursor/v1';
-export const NINE_ROUTER = 'http://127.0.0.1:20128/v1';
 
 export type Protocol = 'responses' | 'cursor' | 'chat';
 

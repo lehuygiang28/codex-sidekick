@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { baseUrl, codexConfig, listModels, streamGateway, testGateway, NINE_ROUTER } from './gateway';
+import { baseUrl, codexConfig, listModels, streamGateway, testGateway } from './gateway';
 import { referenceModels, parseLocalModels, routeAlias, modelIdentity, matchingTargets, type CursorModel } from './cursor-models';
 import { dashboardViewId, registerDashboard } from './sidebar';
 
@@ -22,13 +22,14 @@ interface GatewayCatalog {
   fetchedAt: number;
 }
 
+// Keep the original storage keys so existing routes, keys and catalogs survive upgrades.
 const stateKey = 'nineRouterConnection';
 const catalogKey = 'localCursorModelReferences';
 const gatewayCatalogKey = 'nineRouterModelCatalog';
 const gatewayCatalogTtl = 30 * 60 * 1000;
-const envKey = 'NINE_ROUTER_API_KEY';
+const envKey = 'CODEX_GATEWAY_API_KEY';
 const secretKey = (endpoint: string) => `nineRouterKey:${endpoint}`;
-const defaultConnection: Connection = { endpoint: NINE_ROUTER, routes: [] };
+const defaultConnection: Connection = { endpoint: '', routes: [] };
 
 export function createDelegation(context: vscode.ExtensionContext) {
   const getConnection = () => context.globalState.get(stateKey, defaultConnection);
@@ -80,6 +81,7 @@ async function setEndpoint(context: vscode.ExtensionContext, connection: Connect
   }
   await context.globalState.update(gatewayCatalogKey, undefined);
   await context.globalState.update(stateKey, { ...connection, endpoint: normalized, routes: [] });
+  return normalized;
 }
 
 async function setKey(context: vscode.ExtensionContext, endpoint: string) {
@@ -263,21 +265,23 @@ If you enabled BYOK for the Connector, turn off **Use OpenAI API Key** and **Ove
 
 async function connectionActions(context: vscode.ExtensionContext) {
   const connection = context.globalState.get(stateKey, defaultConnection);
-  const apiKey = await context.secrets.get(secretKey(connection.endpoint));
+  const apiKey = connection.endpoint ? await context.secrets.get(secretKey(connection.endpoint)) : undefined;
   const models = context.globalState.get<CursorModel[]>(catalogKey);
   const gatewayCatalog = context.globalState.get<GatewayCatalog>(gatewayCatalogKey);
   const catalogSize = gatewayCatalog?.endpoint === connection.endpoint ? gatewayCatalog.models.length : undefined;
   const actions = [
     { id: 'base', label: 'Set Base URL', description: connection.endpoint, icon: 'link', run: () => setEndpoint(context, connection) },
-    { id: 'key', label: 'Set API Key', description: apiKey ? 'Saved for this URL' : 'No saved key', icon: 'key', run: () => setKey(context, connection.endpoint) },
-    { id: 'check', label: 'Check Gateway Connection', icon: 'pulse', run: async () => {
-      const catalog = await loadGatewayModels(context, connection, apiKey, true);
-      vscode.window.showInformationMessage(`Gateway catalog reachable: ${catalog.length} model IDs.`);
-    } },
-    { id: 'refreshModels', label: 'Refresh Gateway Models', description: catalogSize === undefined ? 'Not cached yet' : `${catalogSize} cached`, icon: 'refresh', run: async () => {
-      const catalog = await loadGatewayModels(context, connection, apiKey, true);
-      vscode.window.showInformationMessage(`Gateway catalog updated: ${catalog.length} model IDs.`);
-    } },
+    ...(connection.endpoint ? [
+      { id: 'key', label: 'Set API Key', description: apiKey ? 'Saved for this URL' : 'No saved key', icon: 'key', run: () => setKey(context, connection.endpoint) },
+      { id: 'check', label: 'Check Gateway Connection', icon: 'pulse', run: async () => {
+        const catalog = await loadGatewayModels(context, connection, apiKey, true);
+        vscode.window.showInformationMessage(`Gateway catalog reachable: ${catalog.length} model IDs.`);
+      } },
+      { id: 'refreshModels', label: 'Refresh Gateway Models', description: catalogSize === undefined ? 'Not cached yet' : `${catalogSize} cached`, icon: 'refresh', run: async () => {
+        const catalog = await loadGatewayModels(context, connection, apiKey, true);
+        vscode.window.showInformationMessage(`Gateway catalog updated: ${catalog.length} model IDs.`);
+      } },
+    ] : []),
     { id: 'catalog', label: 'Edit My Cursor Models', description: models ? `${models.length} local models` : 'Public references available', icon: 'list-tree', run: () => editLocalModels(context) },
     ...(models ? [{ id: 'resetCatalog', label: 'Clear My Cursor Model List', icon: 'discard', run: async () => {
       const clear = 'Clear local list';
@@ -296,13 +300,23 @@ async function connectionActions(context: vscode.ExtensionContext) {
   return { connection, apiKey, actions, catalog, localModelCount: models?.length ?? 0 };
 }
 
+async function addRoute(context: vscode.ExtensionContext, connection: Connection, apiKey?: string) {
+  if (!connection.endpoint) {
+    const endpoint = await setEndpoint(context, connection);
+    if (!endpoint) return;
+    await saveRoute(context, { ...connection, endpoint, routes: [] }, await context.secrets.get(secretKey(endpoint)));
+    return;
+  }
+  await saveRoute(context, connection, apiKey);
+}
+
 async function manageRouter(context: vscode.ExtensionContext) {
   const { connection, apiKey, actions } = await connectionActions(context);
   const menu = [
     { label: connection.paused ? 'Resume Connector Routing' : 'Pause Connector Routing', run: () => toggleRouting(context) },
     { label: 'Restore Original Routing Guide', run: showRestoreGuide },
     ...actions,
-    { label: 'Add Model Route', run: () => saveRoute(context, connection, apiKey) },
+    { label: 'Add Model Route', run: () => addRoute(context, connection, apiKey) },
     ...connection.routes.map((route) => ({ label: route.alias, description: `→ ${route.model}`, run: () => useRoute(context, connection, apiKey, route) })),
   ];
   const selection = await vscode.window.showQuickPick(menu, { title: 'Gateway Connection and Model Routes' });
@@ -333,7 +347,7 @@ export function createRouterSidebar(context: vscode.ExtensionContext) {
       manage: () => manageRouter(context),
       addRoute: async () => {
         const { connection, apiKey } = await connectionActions(context);
-        await saveRoute(context, connection, apiKey);
+        await addRoute(context, connection, apiKey);
       },
       connectionAction: async (id: string) => {
         const { actions } = await connectionActions(context);

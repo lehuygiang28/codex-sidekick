@@ -1,6 +1,6 @@
 # Cursor Codex Connector
 
-**Keep your current Cursor agent and ask a model from any compatible OpenAI-style endpoint for a second opinion.** Use `/ccc` to delegate a review, plan, or focused question and get the result back in the same chat. Your main Cursor model and BYOK settings stay as they are. You can also generate provider configuration for the official Codex extension.
+**Use models from your own OpenAI-compatible endpoint inside Cursor Chat.** Keep Composer, Grok, or another Cursor model as your main agent. Use `/ccc` to delegate a review, plan, or focused question and get the result back in the same chat. No BYOK changes are required. The extension can also generate provider configuration for the official Codex extension.
 
 ```text
 /ccc Ask review-model to review this diff and summarize the problems it finds.
@@ -11,7 +11,7 @@
 ## Quick start
 
 1. With Node.js 22 or newer, run `npm ci` and `npm run package`. In Cursor, choose **Extensions → Install from VSIX** and select `cursor-codex-connector.vsix`.
-2. Open **Model Gateway** from the Activity Bar. In **Gateway settings**, set your OpenAI-compatible base URL (for example, `https://gateway.example.com/v1`) and add an API key if required. Remote endpoints must use HTTPS; loopback HTTP is also supported.
+2. Open **Model Gateway** from the Activity Bar. Choose **Gateway settings → Set Base URL** (for example, `https://gateway.example.com/v1`), then add an API key if required. You choose the endpoint; none is preconfigured on a fresh install. Remote endpoints must use HTTPS; loopback HTTP is also supported.
 3. Add a route. Give it an alias such as `review-model` and select or manually enter the exact model ID. Run **Test stream** to check the route before using it.
 4. In a trusted local Cursor workspace, open Agent chat and type `/ccc`. With no task it lists enabled routes. Append a task to delegate, and approve the MCP call if Cursor asks. If the skill is missing after installation, run **Developer: Reload Window**.
 
@@ -19,7 +19,7 @@
 
 | Feature | Endpoint requirement |
 | --- | --- |
-| Model picker in the dashboard | OpenAI-compatible `GET /models` relative to your base URL. If unavailable, enter model IDs manually. |
+| Model list in the dashboard | OpenAI-compatible `GET /models` relative to your base URL. If unavailable, enter model IDs manually. |
 | `/ccc` delegation and saved-route streaming test | `POST /responses` with streaming text and a completion event. A Chat Completions-only endpoint cannot run these features. |
 | Official Codex integration | `POST /responses` with streaming and support for the tool calls Codex uses. |
 

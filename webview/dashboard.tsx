@@ -29,20 +29,20 @@ function Gateway({ state }: { state: DashboardState }) {
     <section className="gateway" aria-label="Gateway connection">
       <div className="gateway-mark"><Link2 /></div>
       <div className="gateway-text">
-        <div className="gateway-name" title={endpoint}>{new URL(endpoint).host}</div>
+        <div className="gateway-name" title={endpoint}>{endpoint ? new URL(endpoint).host : 'No endpoint configured'}</div>
         <div className="gateway-meta" title={`${catalogText} · ${hasKey ? 'API key saved' : 'No API key saved'}`}>
           {catalogText}<span aria-hidden="true"> · </span>{hasKey ? 'Key saved' : 'No key'}
         </div>
       </div>
-      <button className="icon-button" aria-label="Refresh models" title="Refresh models" onClick={() => setup('refreshModels')}><RefreshCw /></button>
+      <button className="icon-button" aria-label="Refresh models" title="Refresh models" disabled={!endpoint} onClick={() => setup('refreshModels')}><RefreshCw /></button>
       <Menu.Root modal={false}>
         <Menu.Trigger className="icon-button" aria-label="Gateway settings" title="Gateway settings"><Settings2 /></Menu.Trigger>
         <Menu.Portal>
           <Menu.Content className="menu" align="end" sideOffset={6} collisionPadding={8}>
             <Menu.Label className="menu-label">Gateway</Menu.Label>
-            <Menu.Item className="menu-item" onSelect={() => setup('base')}><Link2 /> Edit URL</Menu.Item>
-            <Menu.Item className="menu-item" onSelect={() => setup('key')}><KeyRound /> {hasKey ? 'Replace API key' : 'Set API key'}</Menu.Item>
-            <Menu.Item className="menu-item" onSelect={() => setup('check')}><Zap /> Check connection</Menu.Item>
+            <Menu.Item className="menu-item" onSelect={() => setup('base')}><Link2 /> Set Base URL</Menu.Item>
+            <Menu.Item className="menu-item" disabled={!endpoint} onSelect={() => setup('key')}><KeyRound /> {hasKey ? 'Replace API key' : 'Set API key'}</Menu.Item>
+            <Menu.Item className="menu-item" disabled={!endpoint} onSelect={() => setup('check')}><Zap /> Check connection</Menu.Item>
             <Menu.Separator className="menu-divider" />
             <Menu.Label className="menu-label">Cursor references</Menu.Label>
             <Menu.Item className="menu-item" onSelect={() => setup('catalog')}><List /> Edit My Cursor Models</Menu.Item>

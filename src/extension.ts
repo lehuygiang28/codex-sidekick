@@ -3,7 +3,7 @@ import { copyFile, mkdir } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { baseUrl, codexConfig, testGateway, OPENROUTER_CURSOR, OPENROUTER_CODEX, VERCEL_CURSOR, NINE_ROUTER, type Protocol } from './gateway';
+import { baseUrl, codexConfig, testGateway, OPENROUTER_CURSOR, OPENROUTER_CODEX, VERCEL_CURSOR, type Protocol } from './gateway';
 import { createDelegation, createRouterSidebar, showDocument } from './router-ui';
 import { startDelegationServer } from './mcp';
 
@@ -40,10 +40,9 @@ async function registerCursorDelegation(context: vscode.ExtensionContext) {
 async function askRoute(protocol: Protocol) {
   const cursor = protocol === 'cursor';
   const presets: (vscode.QuickPickItem & { endpoint?: string; envKey?: string; model?: string })[] = [
-    { label: 'Local OpenAI-compatible gateway', endpoint: cursor ? undefined : NINE_ROUTER, envKey: 'CODEX_GATEWAY_API_KEY' },
+    { label: 'OpenAI-compatible endpoint', envKey: 'CODEX_GATEWAY_API_KEY' },
     { label: 'OpenRouter', endpoint: cursor ? OPENROUTER_CURSOR : OPENROUTER_CODEX, model: '~openai/gpt-sol-latest', envKey: 'OPENROUTER_API_KEY' },
     ...(cursor ? [{ label: 'Vercel AI Gateway', endpoint: VERCEL_CURSOR, envKey: 'AI_GATEWAY_API_KEY' }] : []),
-    { label: 'Custom gateway' },
   ];
   const preset = await vscode.window.showQuickPick(presets, { placeHolder: 'Choose a gateway' });
   if (!preset) return;

@@ -92,6 +92,9 @@ test('connector UI saves endpoint-scoped key and mapping, tests target, and gene
     return messages.at(-1).state;
   };
   assert.deepEqual((await dashboard()).routes, []);
+  assert.equal((await dashboard()).endpoint, '');
+  await handlers.connectionAction('refreshModels');
+  assert.deepEqual(requests, []);
   await receive({ type: 'route', alias: 'router-gpt-6-2-astra', action: 'edit' });
   await receive({ type: 'route', alias: 'router-gpt-6-2-astra', action: 'unknown' });
   assert.deepEqual(commands, [['cursorCodex.routeAction', 'router-gpt-6-2-astra', 'edit']]);
@@ -116,7 +119,7 @@ test('connector UI saves endpoint-scoped key and mapping, tests target, and gene
   assert.deepEqual([...secrets.keys()], [`nineRouterKey:${endpoint}`]);
   assert.doesNotMatch(JSON.stringify([...state.values(), ...documents, ...messages]), /fixture-credential/);
   assert.match(documents[0].content, /model = "cx\/test-codex"/);
-  assert.match(documents[0].content, /env_key = "NINE_ROUTER_API_KEY"/);
+  assert.match(documents[0].content, /env_key = "CODEX_GATEWAY_API_KEY"/);
 
   // Create a new sidebar instance to verify the cache survives extension activation.
   const reopened = createRouterSidebar(context).handlers;
