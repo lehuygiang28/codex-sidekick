@@ -50,14 +50,14 @@ export async function startDelegationServer(delegation: Delegation) {
     const mcp = new McpServer({ name: 'cursor-codex-connector', version: '1.0.0' });
     const connection = new AbortController();
     mcp.registerResource('enabled-routes', 'ccc://routes/enabled', {
-      title: 'Enabled 9Router routes',
+      title: 'Enabled model routes',
       description: 'Current enabled Connector routes in dashboard order. Empty while routing is paused.',
       mimeType: 'application/json',
     }, (uri) => ({
       contents: [{ uri: uri.href, mimeType: 'application/json', text: JSON.stringify(delegation.list()) }],
     }));
     mcp.registerPrompt('ccc-delegate', {
-      title: 'Delegate a task via 9Router',
+      title: 'Delegate a task via the model gateway',
       description: 'Prepare a delegation request while keeping the current Cursor model as the main agent.',
       argsSchema: { task: z.string().trim().min(1).max(12_000), route: z.string().trim().min(1).max(256).optional() },
     }, ({ task, route }) => ({
@@ -73,12 +73,12 @@ export async function startDelegationServer(delegation: Delegation) {
       }],
     }));
     mcp.registerTool('list_routes', {
-      description: 'List enabled 9Router routes saved in Cursor Codex Connector, in dashboard order. Returns no routes when routing is paused.',
+      description: 'List enabled model routes saved in Cursor Codex Connector, in dashboard order. Returns no routes when routing is paused.',
       outputSchema: routeListSchema,
       annotations: { readOnlyHint: true, openWorldHint: false },
     }, () => toolResult(delegation.list()));
     mcp.registerTool('delegate_to_gpt', {
-      description: 'Ask an enabled 9Router model for a second opinion, plan, or review. Use a saved alias from list_routes. Sends the task and supplied context to 9Router and its configured upstream; cannot read files or run tools.',
+      description: 'Ask a model on an enabled route for a second opinion, plan, or review. Use a saved alias from list_routes. Sends the task and supplied context to the configured endpoint and upstream model; cannot read files or run tools.',
       inputSchema: {
         route: z.string().trim().min(1).max(256),
         task: z.string().trim().min(1).max(12_000),
@@ -115,7 +115,7 @@ export async function startDelegationServer(delegation: Delegation) {
   const address = server.address();
   if (!address || typeof address === 'string') {
     server.close();
-    throw new Error('Could not start the local 9Router MCP server.');
+    throw new Error('Could not start the local model gateway MCP server.');
   }
   const { port } = address;
   return {

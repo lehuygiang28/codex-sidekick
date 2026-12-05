@@ -40,7 +40,7 @@ async function registerCursorDelegation(context: vscode.ExtensionContext) {
 async function askRoute(protocol: Protocol) {
   const cursor = protocol === 'cursor';
   const presets: (vscode.QuickPickItem & { endpoint?: string; envKey?: string; model?: string })[] = [
-    { label: '9Router', endpoint: cursor ? undefined : NINE_ROUTER, envKey: 'NINE_ROUTER_API_KEY' },
+    { label: 'Local OpenAI-compatible gateway', endpoint: cursor ? undefined : NINE_ROUTER, envKey: 'CODEX_GATEWAY_API_KEY' },
     { label: 'OpenRouter', endpoint: cursor ? OPENROUTER_CURSOR : OPENROUTER_CODEX, model: '~openai/gpt-sol-latest', envKey: 'OPENROUTER_API_KEY' },
     ...(cursor ? [{ label: 'Vercel AI Gateway', endpoint: VERCEL_CURSOR, envKey: 'AI_GATEWAY_API_KEY' }] : []),
     { label: 'Custom gateway' },

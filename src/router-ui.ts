@@ -33,7 +33,7 @@ const defaultConnection: Connection = { endpoint: NINE_ROUTER, routes: [] };
 export function createDelegation(context: vscode.ExtensionContext) {
   const getConnection = () => context.globalState.get(stateKey, defaultConnection);
   const resolveRoute = (connection: Connection, alias: string) => {
-    if (connection.paused) throw new Error('Resume Connector routing in the 9Router sidebar first.');
+    if (connection.paused) throw new Error('Resume Connector routing in the Model Gateway sidebar first.');
     const route = connection.routes.find((item) => item.alias === alias && !item.disabled);
     if (!route) throw new Error('The route is unknown or disabled. Call list_routes to see enabled aliases.');
     return route;
@@ -64,7 +64,7 @@ export async function showDocument(language: string, content: string) {
 
 async function setEndpoint(context: vscode.ExtensionContext, connection: Connection) {
   const endpoint = await vscode.window.showInputBox({
-    title: '9Router base URL', value: connection.endpoint,
+    title: 'Model gateway base URL', value: connection.endpoint,
     prompt: 'Use the OpenAI-compatible URL, usually ending in /v1.',
     validateInput(value) {
       try { baseUrl(value); } catch (error) { return error instanceof Error ? error.message : String(error); }
@@ -84,7 +84,7 @@ async function setEndpoint(context: vscode.ExtensionContext, connection: Connect
 
 async function setKey(context: vscode.ExtensionContext, endpoint: string) {
   const key = await vscode.window.showInputBox({
-    title: `9Router API key for ${new URL(endpoint).host}`, password: true, ignoreFocusOut: true,
+    title: `Gateway API key for ${new URL(endpoint).host}`, password: true, ignoreFocusOut: true,
     prompt: 'Saved in editor SecretStorage for this URL. Clear it with Remove API Key.',
     validateInput: (value) => value.trim() ? undefined : 'Enter a key, or press Esc to cancel.',
   });
@@ -98,7 +98,7 @@ async function loadGatewayModels(context: vscode.ExtensionContext, connection: C
   if (!force && cached?.endpoint === connection.endpoint && Date.now() - cached.fetchedAt < gatewayCatalogTtl) {
     return cached.models;
   }
-  const models = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Loading 9Router models…' },
+  const models = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Loading gateway models…' },
     () => listModels({ endpoint: connection.endpoint, apiKey }));
   await context.globalState.update(gatewayCatalogKey, { endpoint: connection.endpoint, models, fetchedAt: Date.now() });
   return models;
@@ -157,17 +157,17 @@ async function saveRoute(context: vscode.ExtensionContext, connection: Connectio
   try {
     catalog = await loadGatewayModels(context, connection, apiKey);
   } catch (error) {
-    vscode.window.showWarningMessage(`Could not load 9Router models: ${error instanceof Error ? error.message : String(error)}`);
+    vscode.window.showWarningMessage(`Could not load gateway models: ${error instanceof Error ? error.message : String(error)}`);
   }
   const matches = matchingTargets(source, catalog);
   const selected = await vscode.window.showQuickPick<vscode.QuickPickItem & { model?: string }>([
     ...matches.map((id) => ({ label: id, model: id, description: 'Matching model name' })),
     { label: 'Enter a model ID or combo manually' },
     ...catalog.filter((id) => !matches.includes(id)).map((id) => ({ label: id, model: id })),
-  ], { title: existing ? 'Edit Route · 2 of 2 — 9Router target' : 'Add Model Route · 3 of 3 — 9Router target', placeHolder: 'Search for a model ID or combo' });
+  ], { title: existing ? 'Edit Route · 2 of 2 — Gateway target' : 'Add Model Route · 3 of 3 — Gateway target', placeHolder: 'Search for a model ID or alias' });
   if (!selected) return;
   const target = selected.model ?? await vscode.window.showInputBox({
-    title: '9Router target model ID or combo',
+    title: 'Gateway target model ID or alias',
     value: existing?.model,
     validateInput: (value) => !value.trim() || /[\x00-\x1F\x7F]/.test(value) ? 'Enter a model ID or combo.' : undefined,
   });
@@ -202,13 +202,13 @@ async function useRoute(context: vscode.ExtensionContext, connection: Connection
       await context.globalState.update(stateKey, { ...connection, routes: connection.routes.map((item) => item.alias === route.alias ? { ...item, disabled: !item.disabled } : item) });
       break;
     case actions.test:
-      await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Testing 9Router Responses stream…' },
+      await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Testing gateway Responses stream…' },
         () => testGateway({ ...connection, model: route.model, protocol: 'responses', apiKey }));
-      vscode.window.showInformationMessage(`9Router streamed text and completion for ${route.model}.`);
+      vscode.window.showInformationMessage(`The gateway streamed text and completion for ${route.model}.`);
       break;
     case actions.codex: {
       const auth = await vscode.window.showQuickPick(['API key via environment variable', 'No authentication'], {
-        placeHolder: 'Choose how the Codex process will authenticate to 9Router',
+        placeHolder: 'Choose how the Codex process will authenticate to the gateway',
       });
       if (!auth) return;
       await showDocument('toml', `# Merge into the user config opened by Codex Settings → Open config.toml.
@@ -220,10 +220,10 @@ ${codexConfig({ endpoint: connection.endpoint, model: route.model, envKey: auth 
     }
     case actions.native:
       await showDocument('plaintext', `Native Cursor custom model: ${route.alias}
-9Router target: ${route.model}
+Gateway target: ${route.model}
 
-Create this alias in the 9Router dashboard for a provider/model target, or name a 9Router combo ${route.alias} for a fallback chain. The saved Connector route does not modify the router.
-If you prefer no alias, add the exact 9Router target ID directly in Cursor.
+If your gateway supports aliases, configure ${route.alias} there to point to the target. Saving a Connector route does not change gateway configuration.
+If you prefer no alias, add the exact gateway target ID directly in Cursor.
 Use a separate Cursor user-data directory for BYOK, then run Set Up Cursor Model Picker there. Set the externally reachable, Cursor-compatible base URL and add the custom model explicitly.
 The BYOK override does not isolate native Grok or Composer in that same instance.
 `);
@@ -270,13 +270,13 @@ async function connectionActions(context: vscode.ExtensionContext) {
   const actions = [
     { id: 'base', label: 'Set Base URL', description: connection.endpoint, icon: 'link', run: () => setEndpoint(context, connection) },
     { id: 'key', label: 'Set API Key', description: apiKey ? 'Saved for this URL' : 'No saved key', icon: 'key', run: () => setKey(context, connection.endpoint) },
-    { id: 'check', label: 'Check 9Router Connection', icon: 'pulse', run: async () => {
+    { id: 'check', label: 'Check Gateway Connection', icon: 'pulse', run: async () => {
       const catalog = await loadGatewayModels(context, connection, apiKey, true);
-      vscode.window.showInformationMessage(`9Router catalog reachable: ${catalog.length} model(s) or combo(s).`);
+      vscode.window.showInformationMessage(`Gateway catalog reachable: ${catalog.length} model IDs.`);
     } },
-    { id: 'refreshModels', label: 'Refresh 9Router Models', description: catalogSize === undefined ? 'Not cached yet' : `${catalogSize} cached`, icon: 'refresh', run: async () => {
+    { id: 'refreshModels', label: 'Refresh Gateway Models', description: catalogSize === undefined ? 'Not cached yet' : `${catalogSize} cached`, icon: 'refresh', run: async () => {
       const catalog = await loadGatewayModels(context, connection, apiKey, true);
-      vscode.window.showInformationMessage(`9Router model catalog updated: ${catalog.length} model(s) or combo(s).`);
+      vscode.window.showInformationMessage(`Gateway catalog updated: ${catalog.length} model IDs.`);
     } },
     { id: 'catalog', label: 'Edit My Cursor Models', description: models ? `${models.length} local models` : 'Public references available', icon: 'list-tree', run: () => editLocalModels(context) },
     ...(models ? [{ id: 'resetCatalog', label: 'Clear My Cursor Model List', icon: 'discard', run: async () => {
@@ -305,7 +305,7 @@ async function manageRouter(context: vscode.ExtensionContext) {
     { label: 'Add Model Route', run: () => saveRoute(context, connection, apiKey) },
     ...connection.routes.map((route) => ({ label: route.alias, description: `→ ${route.model}`, run: () => useRoute(context, connection, apiKey, route) })),
   ];
-  const selection = await vscode.window.showQuickPick(menu, { title: '9Router Connection and Model Routes' });
+  const selection = await vscode.window.showQuickPick(menu, { title: 'Gateway Connection and Model Routes' });
   if (selection) await selection.run();
 }
 

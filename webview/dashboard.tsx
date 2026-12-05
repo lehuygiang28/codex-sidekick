@@ -173,7 +173,7 @@ function Dashboard() {
         {visible.length === 0 && <div className="empty" role="status">
           <GitBranch aria-hidden="true" />
           <strong>{state.routes.length ? 'No matching routes' : 'No routes yet'}</strong>
-          {state.routes.length ? <button onClick={() => setQuery('')}>Clear filter</button> : <p>Add a route to pair a Cursor reference or custom alias with a 9Router model.</p>}
+          {state.routes.length ? <button onClick={() => setQuery('')}>Clear filter</button> : <p>Add a route to pair a Cursor reference or custom alias with a gateway model.</p>}
         </div>}
       </>}
     </main>

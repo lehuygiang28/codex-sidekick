@@ -63,7 +63,7 @@ export function registerDashboard(context: vscode.ExtensionContext, getState: ()
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${view.webview.cspSource}; script-src 'nonce-${nonce}';">
-  <title>9Router Routing Dashboard</title>
+  <title>Model Gateway Routing Dashboard</title>
   <link rel="stylesheet" href="${asset('dashboard.css')}">
 </head>
 <body>

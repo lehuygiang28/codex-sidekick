@@ -1,7 +1,7 @@
 {
   "name": "cursor-codex-connector",
   "displayName": "Cursor Codex Connector",
-  "description": "Delegate tasks from Cursor to 9Router and configure the official Codex extension to use saved gateway routes.",
+  "description": "Delegate tasks from Cursor to OpenAI-compatible models and generate provider configuration for Codex.",
   "version": "0.4.1",
   "publisher": "cursor-codex-connector",
   "license": "MIT",
@@ -25,7 +25,7 @@
       "activitybar": [
         {
           "id": "cursorCodexRouter",
-          "title": "9Router",
+          "title": "Model Gateway",
           "icon": "media/router.svg"
         }
       ]
@@ -42,7 +42,7 @@
     "commands": [
       {
         "command": "cursorCodex.open",
-        "title": "Open 9Router Sidebar",
+        "title": "Open Model Gateway Sidebar",
         "category": "Cursor Codex Connector"
       },
       {
@@ -53,15 +53,15 @@
       },
       {
         "command": "cursorCodex.connectionAction",
-        "title": "9Router Connection Action"
+        "title": "Gateway Connection Action"
       },
       {
         "command": "cursorCodex.routeAction",
-        "title": "9Router Route Action"
+        "title": "Gateway Route Action"
       },
       {
         "command": "cursorCodex.manage",
-        "title": "Manage 9Router Connection and Model Routes",
+        "title": "Manage Gateway Connection and Model Routes",
         "category": "Cursor Codex Connector"
       },
       {
