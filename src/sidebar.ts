@@ -4,13 +4,14 @@ import * as vscode from 'vscode';
 export interface DashboardState {
   endpoint: string;
   hasKey: boolean;
+  paused?: boolean;
   localModelCount: number;
   catalog?: { count: number; fetchedAt: number; ttl: number };
-  routes: { alias: string; model: string; source?: { label: string } }[];
+  routes: { alias: string; model: string; source?: { label: string }; disabled?: boolean }[];
 }
 
 const connectionActions = new Set(['base', 'key', 'removeKey', 'check', 'refreshModels', 'catalog', 'resetCatalog']);
-const routeActions = new Set(['edit', 'test', 'codex', 'native', 'remove']);
+const routeActions = new Set(['edit', 'test', 'codex', 'native', 'remove', 'toggle']);
 export const dashboardViewId = 'cursorCodex.dashboard';
 
 export function registerDashboard(context: vscode.ExtensionContext, getState: () => Promise<DashboardState>) {
@@ -32,9 +33,15 @@ export function registerDashboard(context: vscode.ExtensionContext, getState: ()
       view.webview.options = { enableScripts: true, localResourceRoots: [dist] };
       const nonce = randomBytes(24).toString('base64');
       const asset = (name: string) => view.webview.asWebviewUri(vscode.Uri.joinPath(dist, name));
-      const messages = view.webview.onDidReceiveMessage(async (message: { type?: unknown; action?: unknown; alias?: unknown } | null) => {
+      const messages = view.webview.onDidReceiveMessage(async (message: { type?: unknown; action?: unknown; alias?: unknown; target?: unknown; placement?: unknown } | null) => {
         if (message?.type === 'ready') return refresh();
         if (message?.type === 'add') return vscode.commands.executeCommand('cursorCodex.addRoute');
+        if (message?.type === 'toggleRouting') return vscode.commands.executeCommand('cursorCodex.toggleRouting');
+        if (message?.type === 'restoreRouting') return vscode.commands.executeCommand('cursorCodex.restoreRouting');
+        if (message?.type === 'move' && typeof message.alias === 'string' && typeof message.target === 'string'
+          && (message.placement === 'before' || message.placement === 'after')) {
+          return vscode.commands.executeCommand('cursorCodex.moveRoute', message.alias, message.target, message.placement);
+        }
         const { type, action, alias } = message ?? {};
         if (typeof action !== 'string') return;
         if (type === 'connection' && connectionActions.has(action)) {

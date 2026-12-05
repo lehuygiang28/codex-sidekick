@@ -60,7 +60,7 @@ test('connector UI saves endpoint-scoped key and mapping, tests target, and gene
       },
       async showTextDocument(document) { documents.push(document); },
       async showInformationMessage() {},
-      async showWarningMessage(_message, options, action) { assert.equal(options.modal, true); return action; },
+      async showWarningMessage(_message, options, action) { if (options) assert.equal(options.modal, true); return action; },
       async withProgress(_options, fn) { return fn(); },
     },
     workspace: { async openTextDocument(document) { return document; } },
@@ -127,12 +127,33 @@ test('connector UI saves endpoint-scoped key and mapping, tests target, and gene
   await reopened.addRoute();
   assert.equal(requests.filter(([url]) => url === '/v1/models').length, 1);
 
+  await receive({ type: 'move', alias: 'router-second', target: route.alias, placement: 'before' });
+  assert.deepEqual(commands.at(-1), ['cursorCodex.moveRoute', 'router-second', route.alias, 'before']);
+  await reopened.moveRoute(route.alias, 'router-second', 'after');
+  await reopened.moveRoute(route.alias, 'missing', 'before');
+  assert.deepEqual((await dashboard()).routes.map(({ alias }) => alias), ['router-second', route.alias]);
+  await reopened.routeAction(route.alias, 'toggle');
+  assert.equal((await dashboard()).routes.find(({ alias }) => alias === route.alias).disabled, true);
+  await reopened.toggleRouting();
+  assert.equal((await dashboard()).paused, true);
+  await reopened.routeAction('router-second', 'test');
+  await reopened.toggleRouting();
+  await reopened.routeAction(route.alias, 'test');
+  assert.equal(requests.filter(([url]) => url === '/v1/responses').length, 1);
+  assert.equal((await dashboard()).paused, false);
+
   picks.push('Enter a model ID or combo manually');
   inputs.push(route.alias, 'astra-combo');
   await reopened.routeAction(route.alias, 'edit');
   const edited = (await dashboard()).routes.filter(({ alias }) => alias === route.alias);
   assert.equal(edited.length, 1);
   assert.equal(edited[0].model, 'astra-combo');
+  assert.equal(edited[0].disabled, true);
+  await reopened.moveRoute(route.alias, 'router-second', 'before');
+  picks.push('Enter a model ID or combo manually');
+  inputs.push(route.alias, 'astra-combo');
+  await reopened.routeAction(route.alias, 'edit');
+  assert.deepEqual((await dashboard()).routes.map(({ alias }) => alias), [route.alias, 'router-second']);
   await reopened.routeAction(route.alias, 'remove');
   assert.ok(!(await dashboard()).routes.some(({ alias }) => alias === route.alias));
 

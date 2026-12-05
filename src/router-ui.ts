@@ -7,11 +7,13 @@ interface Route {
   alias: string;
   model: string;
   source?: CursorModel;
+  disabled?: boolean;
 }
 
 interface Connection {
   endpoint: string;
   routes: Route[];
+  paused?: boolean;
 }
 
 interface GatewayCatalog {
@@ -50,7 +52,7 @@ async function setEndpoint(context: vscode.ExtensionContext, connection: Connect
     if (choice !== confirm) return;
   }
   await context.globalState.update(gatewayCatalogKey, undefined);
-  await context.globalState.update(stateKey, { endpoint: normalized, routes: [] });
+  await context.globalState.update(stateKey, { ...connection, endpoint: normalized, routes: [] });
 }
 
 async function setKey(context: vscode.ExtensionContext, endpoint: string) {
@@ -150,17 +152,28 @@ async function saveRoute(context: vscode.ExtensionContext, connection: Connectio
     vscode.window.showWarningMessage('This model or alias already has a route. Edit or remove the existing route.');
     return;
   }
-  routes.push({ alias: aliasId, model: target.trim(), ...(source ? { source } : {}) });
+  const updated = { ...existing, alias: aliasId, model: target.trim(), ...(source ? { source } : {}) };
+  const position = existing ? connection.routes.findIndex((route) => route.alias === existing.alias) : routes.length;
+  routes.splice(position, 0, updated);
   await context.globalState.update(stateKey, { ...connection, routes });
 }
 
 async function useRoute(context: vscode.ExtensionContext, connection: Connection, apiKey: string | undefined, route: Route, requestedAction?: string) {
-  const actions = { edit: 'Edit route', test: 'Test Responses stream', codex: 'Generate Codex configuration', native: 'Show native Cursor alias setup', remove: 'Remove saved route' };
-  const choices = Object.values(actions);
+  const actions = { edit: 'Edit route', test: 'Test Responses stream', codex: 'Generate Codex configuration', native: 'Show native Cursor alias setup', remove: 'Remove saved route', toggle: route.disabled ? 'Enable route' : 'Disable route' };
+  const paused = connection.paused || route.disabled;
+  const gatewayActions = [actions.test, actions.codex, actions.native];
+  const choices = Object.values(actions).filter((action) => !paused || !gatewayActions.includes(action));
   const action = requestedAction
     ? Object.entries(actions).find(([id]) => id === requestedAction)?.[1]
     : await vscode.window.showQuickPick(choices, { placeHolder: `${route.alias} → ${route.model}` });
+  if (action && paused && gatewayActions.includes(action)) {
+    vscode.window.showWarningMessage(connection.paused ? 'Resume Connector routing to use saved routes.' : 'Enable this route first.');
+    return;
+  }
   switch (action) {
+    case actions.toggle:
+      await context.globalState.update(stateKey, { ...connection, routes: connection.routes.map((item) => item.alias === route.alias ? { ...item, disabled: !item.disabled } : item) });
+      break;
     case actions.test:
       await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Testing 9Router Responses stream…' },
         () => testGateway({ ...connection, model: route.model, protocol: 'responses', apiKey }));
@@ -197,6 +210,28 @@ The BYOK override does not isolate native Grok or Composer in that same instance
       await saveRoute(context, connection, apiKey, route);
       break;
   }
+}
+
+async function toggleRouting(context: vscode.ExtensionContext) {
+  const connection = context.globalState.get(stateKey, defaultConnection);
+  await context.globalState.update(stateKey, { ...connection, paused: !connection.paused });
+}
+
+function showRestoreGuide() {
+  return showDocument('markdown', `# Restore your original routing
+
+The Connector switch pauses saved-route actions. It does not change settings in the official Codex or Cursor clients.
+
+## Codex sidebar and CLI
+
+1. In the official Codex sidebar, open **Codex Settings → Open config.toml**.
+2. If you applied Connector settings, restore your previous top-level \`model\` and \`model_provider\` values. If those keys did not exist before, remove the Connector's entries to use Codex defaults. Remove the \`[model_providers.cursor_codex_gateway]\` table if you no longer need it.
+3. Reload Cursor and start a new Codex thread. Sign in to the official extension if prompted.
+
+## Cursor native Chat and Agent
+
+If you enabled BYOK for the Connector, turn off **Use OpenAI API Key** and **Override OpenAI Base URL** under **Cursor Settings → Models → API Keys**, then start a new thread with a built-in model. If you already kept BYOK off, Cursor's native routing has not changed.
+`);
 }
 
 async function connectionActions(context: vscode.ExtensionContext) {
@@ -237,6 +272,8 @@ async function connectionActions(context: vscode.ExtensionContext) {
 async function manageRouter(context: vscode.ExtensionContext) {
   const { connection, apiKey, actions } = await connectionActions(context);
   const menu = [
+    { label: connection.paused ? 'Resume Connector Routing' : 'Pause Connector Routing', run: () => toggleRouting(context) },
+    { label: 'Restore Original Routing Guide', run: showRestoreGuide },
     ...actions,
     { label: 'Add Model Route', run: () => saveRoute(context, connection, apiKey) },
     ...connection.routes.map((route) => ({ label: route.alias, description: `→ ${route.model}`, run: () => useRoute(context, connection, apiKey, route) })),
@@ -253,6 +290,18 @@ export function createRouterSidebar(context: vscode.ExtensionContext) {
   return {
     refresh,
     handlers: {
+      toggleRouting: () => toggleRouting(context),
+      restoreRouting: showRestoreGuide,
+      moveRoute: async (alias: string, target?: string, placement?: string) => {
+        const connection = context.globalState.get(stateKey, defaultConnection);
+        const source = connection.routes.find((route) => route.alias === alias);
+        if (!source || alias === target || (placement !== 'before' && placement !== 'after')) return;
+        const routes = connection.routes.filter((route) => route.alias !== alias);
+        const index = routes.findIndex((route) => route.alias === target);
+        if (index < 0) return;
+        routes.splice(index + (placement === 'after' ? 1 : 0), 0, source);
+        await context.globalState.update(stateKey, { ...connection, routes });
+      },
       open: () => vscode.commands.executeCommand(`${dashboardViewId}.focus`),
       manage: () => manageRouter(context),
       addRoute: async () => {

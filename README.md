@@ -23,6 +23,10 @@ Install the official Codex extension (`openai.chatgpt`) separately to run Codex 
 
 Under **Gateway settings → Edit My Cursor Models**, paste comma-separated names or exact IDs from the Cursor picker. These local references appear before the bundled examples. Preserve slashes in IDs such as `team/openai/gpt-review`; matching for a qualified ID requires the complete ID. The bundled examples do not describe your account's enabled models or guarantee availability on 9Router.
 
+Drag the grip at the left of a route to reorder it, or use **More actions → Move up / Move down**. Clear the filter before reordering. The order is saved locally and only affects the dashboard display.
+
+Use the switch on a route to disable its streaming test and setup actions, or pause all saved routes with **Connector routing**. Both switches preserve mappings and order. They do not change existing Codex TOML or Cursor BYOK settings. Select **Restore native settings** for instructions to undo settings you previously applied in either client.
+
 ## Use a route in Codex
 
 1. Select **Test stream** to verify the target returns Responses API text and completion events.

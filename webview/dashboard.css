@@ -40,17 +40,35 @@ svg { width: 16px; height: 16px; flex: none; stroke-width: 1.65; }
 .filter input { min-width: 0; width: 100%; font: inherit; border: 0; color: var(--vscode-input-foreground, var(--ink)); background: transparent; outline: none; }
 .filter input::placeholder { color: var(--vscode-input-placeholderForeground, var(--muted)); }
 ul { list-style: none; padding: 0; }
-.route { gap: 8px; min-height: 53px; padding: 4px 2px 4px 6px; border-bottom: 1px solid var(--line); }
+.route { position: relative; gap: 8px; min-height: 53px; padding: 4px 2px 4px 6px; border-bottom: 1px solid var(--line); }
+.drag-handle { display: grid; place-items: center; width: 24px; height: 34px; flex: none; color: var(--muted); cursor: grab; }
+.drag-handle:hover { color: var(--ink); }
+.drag-handle:active { cursor: grabbing; }
+.route[data-dragging] { opacity: .55; }
+.route[data-drop]::after { content: ''; position: absolute; inset-inline: 0; height: 2px; background: var(--focus); pointer-events: none; }
+.route[data-drop='before']::after { top: 0; }
+.route[data-drop='after']::after { bottom: 0; }
+.filter-hint { color: var(--muted); font-size: .83rem; padding: 4px; }
 .route:hover, .route:focus-within { background: var(--hover); }
 .route-icon { color: var(--muted); }
 .target { gap: 4px; margin-top: 3px; min-width: 0; color: var(--accent); }
 .target svg { width: 11px; height: 11px; }
 .target code { background: transparent; font: .84rem var(--vscode-editor-font-family, monospace); }
 .route-actions { gap: 1px; }
+.routing-control { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 7px; margin-top: 5px; color: var(--muted); }
+.switch { position: relative; width: 32px; height: 30px; flex: none; padding: 0; border: 0; background: transparent; }
+.switch::before, .switch::after { position: absolute; content: ''; }
+.switch::before { inset: 8px 2px; border-radius: 12px; border: 1px solid var(--muted); }
+.switch::after { top: 11px; left: 5px; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.switch[aria-checked='true']::before { background: var(--accent); border-color: var(--accent); }
+.switch[aria-checked='true']::after { left: 19px; background: var(--surface); }
+.target[data-inactive] { color: var(--muted); }
+.restore-link { background: transparent; border: 0; padding: 4px 0; color: var(--accent); text-decoration: underline; }
 .menu { color: var(--vscode-menu-foreground, var(--ink)); background: var(--vscode-menu-background, var(--raised)); border: 1px solid var(--vscode-menu-border, var(--line)); border-radius: 8px; width: max-content; max-width: min(240px, calc(100vw - 16px)); max-height: var(--radix-dropdown-menu-content-available-height); overflow: auto; padding: 4px; box-shadow: 0 8px 24px #0005; }
 .menu-label { padding: 6px 8px; font-size: .8rem; font-weight: 600; color: var(--muted); overflow-wrap: anywhere; }
 .menu-item { display: flex; align-items: center; gap: 8px; padding: 6px 8px; min-height: 31px; border-radius: 5px; cursor: pointer; }
 .menu-item[data-highlighted] { outline: none; color: var(--vscode-menu-selectionForeground, var(--ink)); background: var(--vscode-menu-selectionBackground, var(--hover)); }
+.menu-item[data-disabled] { opacity: .5; cursor: default; }
 .menu-divider { height: 1px; background: var(--vscode-menu-separatorBackground, var(--line)); margin: 3px 4px; }
 .danger:not([data-highlighted]) { color: var(--vscode-errorForeground, #ff9690); }
 .empty, .notice, .loading { color: var(--muted); }
