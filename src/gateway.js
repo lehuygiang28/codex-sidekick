@@ -1,0 +1,119 @@
+const OPENROUTER_CURSOR = 'https://openrouter.ai/api/v1/cursor';
+const OPENROUTER_CODEX = 'https://openrouter.ai/api/v1';
+const VERCEL_CURSOR = 'https://ai-gateway.vercel.sh/cursor/v1';
+const NINE_ROUTER = 'http://127.0.0.1:20128/v1';
+
+function baseUrl(value, remoteOnly = false) {
+  let url;
+  try {
+    url = new URL(value.trim());
+  } catch {
+    throw new Error('Enter a full base URL, including https://.');
+  }
+  const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+  if ((url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback)) || (remoteOnly && loopback)) {
+    throw new Error(remoteOnly ? 'Cursor BYOK needs a reachable HTTPS endpoint.' : 'Use HTTPS, or HTTP on loopback.');
+  }
+  if (url.username || url.password || url.search || url.hash || /[?#]/.test(value)) {
+    throw new Error('Use a base URL without credentials, query parameters, or fragments.');
+  }
+  url.pathname = url.pathname.replace(/\/+$/, '');
+  if (/\/(responses|chat\/completions|models)$/i.test(url.pathname)) {
+    throw new Error('Enter the base URL without /responses, /chat/completions, or /models.');
+  }
+  return url.href.replace(/\/$/, '');
+}
+
+function codexConfig({ endpoint, model, envKey }) {
+  const quote = (value) => JSON.stringify(value).replaceAll('\u007f', '\\u007F');
+  return `model = ${quote(model)}
+model_provider = "cursor_codex_gateway"
+
+[model_providers.cursor_codex_gateway]
+name = "Cursor Codex Gateway"
+base_url = ${quote(endpoint)}
+wire_api = "responses"
+supports_websockets = false
+${envKey ? `env_key = ${quote(envKey)}\n` : ''}`;
+}
+
+async function listModels({ endpoint, apiKey }) {
+  const response = await fetch(`${endpoint}/models`, {
+    redirect: 'error', signal: AbortSignal.timeout(15_000),
+    headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {},
+  });
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw new Error(`Model catalog returned HTTP ${response.status}.`);
+  }
+  const { data } = await response.json();
+  if (!Array.isArray(data)) throw new Error('Expected an OpenAI-compatible model catalog.');
+  return [...new Set(data.map((entry) => entry?.id).filter((id) => typeof id === 'string' && id.trim() && !/[\x00-\x1F\x7F]/.test(id)))].sort();
+}
+
+async function testGateway({ endpoint, model, protocol, apiKey }) {
+  const responses = protocol === 'responses';
+  const prompt = 'Reply with the single word OK.';
+  const body = { model, stream: true };
+  if (responses || protocol === 'cursor') body.input = [{ role: 'user', content: [{ type: 'input_text', text: prompt }] }];
+  else body.messages = [{ role: 'user', content: prompt }];
+  if (responses) body.store = false;
+  const response = await fetch(`${endpoint}/${responses ? 'responses' : 'chat/completions'}`, {
+    method: 'POST',
+    redirect: 'error',
+    signal: AbortSignal.timeout(30_000),
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'text/event-stream',
+      ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
+    },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok || !response.body || !/^text\/event-stream\b/i.test(response.headers.get('content-type') ?? '')) {
+    await response.body?.cancel();
+    throw new Error(response.ok ? 'Expected a text/event-stream response.' : `Gateway returned HTTP ${response.status}.`);
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let hasText = false;
+  let receivedBytes = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      receivedBytes += value.byteLength;
+      if (receivedBytes > 1_000_000) throw new Error('Gateway stream exceeded the probe size limit.');
+      buffer += decoder.decode(value, { stream: true });
+      let boundary;
+      while ((boundary = /(?:\r\n|\n)\r?\n/.exec(buffer))) {
+        const frame = buffer.slice(0, boundary.index);
+        buffer = buffer.slice(boundary.index + boundary[0].length);
+        const data = frame.split(/\r?\n/).filter((line) => line.startsWith('data:'))
+          .map((line) => line.slice(5).trimStart()).join('\n');
+        if (!data) continue;
+        if (!responses && data === '[DONE]' && hasText) return;
+        if (data === '[DONE]') break;
+        let event;
+        try {
+          event = JSON.parse(data);
+        } catch {
+          throw new Error('Gateway sent invalid JSON in an SSE event.');
+        }
+        if (event?.error || ['error', 'response.failed', 'response.incomplete'].includes(event?.type)) {
+          throw new Error('Gateway reported an error or incomplete response in the stream.');
+        }
+        if (responses && event?.type === 'response.output_text.delta' && event.delta) hasText = true;
+        if (responses && event?.type === 'response.completed' && hasText) return;
+        if (!responses && event?.choices?.some((choice) => choice.delta?.content)) hasText = true;
+      }
+    }
+    throw new Error('The stream ended without both text and the expected completion event.');
+  } finally {
+    await reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
+}
+
+module.exports = { baseUrl, codexConfig, listModels, testGateway, OPENROUTER_CURSOR, OPENROUTER_CODEX, VERCEL_CURSOR, NINE_ROUTER };
