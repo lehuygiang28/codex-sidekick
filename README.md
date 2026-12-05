@@ -37,6 +37,8 @@ In a trusted local Cursor workspace, keep Cursor OpenAI BYOK and the Base URL ov
 
 Use an alias from **9Router → Model routes**. `/ccc` reads the current routes at runtime. Cursor may ask you to approve the MCP call. Only the submitted task and selected context go to the configured gateway, and the result returns to the current chat. The model runs as an external reviewer or planner, without direct access to your filesystem, shell, or editing tools.
 
+The local Streamable HTTP server exposes `list_routes` and `delegate_to_gpt` as MCP tools. Both return structured data and a text equivalent for clients that only render text. Clients supporting MCP Resources can read `ccc://routes/enabled`; clients supporting MCP Prompts can request `ccc-delegate` to prepare a delegation. Reading the resource or prompt does not run inference. The `/ccc` skill only requires Tools support. The bridge runs in the Cursor extension host; a separate CLI or hosted Cloud Agent does not automatically inherit it.
+
 ## Use a route in Codex
 
 1. Select **Test stream** to verify the target returns Responses API text and completion events.
