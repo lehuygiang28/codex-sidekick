@@ -1,8 +1,8 @@
 const assert = require('node:assert/strict');
 const { createServer } = require('node:http');
 const test = require('node:test');
-const { baseUrl, codexConfig, testGateway, OPENROUTER_CURSOR, OPENROUTER_CODEX } = require('../src/gateway');
-const { parseLocalModels, routeAlias, matchingTargets } = require('../src/cursor-models');
+const { baseUrl, codexConfig, testGateway, OPENROUTER_CURSOR, OPENROUTER_CODEX } = require('../dist/gateway');
+const { parseLocalModels, routeAlias, matchingTargets } = require('../dist/cursor-models');
 
 test('local model list accepts picker names or IDs without a Cursor request and suggests exact normalized matches', () => {
   const models = parseLocalModels('GPT-5.6 Sol, gpt-5.6 sol\nComposer 2.5');

@@ -6,7 +6,7 @@ const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const test = require('node:test');
 const { promisify } = require('node:util');
-const { codexConfig } = require('../src/gateway');
+const { codexConfig } = require('../dist/gateway');
 
 test('real Codex CLI routes the configured model to a mock Responses gateway', async (t) => {
   const home = await mkdtemp(join(process.env.CONNECTOR_TEST_TEMP || tmpdir(), 'connector-codex-'));

@@ -1,4 +1,9 @@
-const referenceModels = [
+export interface CursorModel {
+  id: string;
+  label: string;
+}
+
+export const referenceModels: CursorModel[] = [
   ['Composer 2.5', 'composer-2.5'],
   ['Grok 4.7', 'grok-4.7'],
   ['Grok 4.6', 'grok-4.6'],
@@ -23,12 +28,12 @@ const referenceModels = [
   ['Muse Wonder', 'muse-wonder'],
 ].map(([label, id]) => ({ label, id }));
 
-function parseLocalModels(value) {
+export function parseLocalModels(value: string): CursorModel[] {
   const names = value.split(/[,\r\n]+/).map((name) => name.trim()).filter(Boolean);
   if (!names.length || names.some((name) => name.length > 120 || /[\x00-\x1F\x7F]/.test(name))) {
     throw new Error('Enter model names or IDs separated by commas (up to 120 characters each).');
   }
-  const unique = new Map();
+  const unique = new Map<string, CursorModel>();
   for (const label of names) {
     const key = label.toLowerCase();
     if (!unique.has(key)) unique.set(key, { id: label, label });
@@ -36,28 +41,26 @@ function parseLocalModels(value) {
   return [...unique.values()];
 }
 
-function routeAlias(id) {
+export function routeAlias(id: string) {
   return `router-${id.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'model'}`;
 }
 
-function modelIdentity(model) {
+export function modelIdentity(model: CursorModel) {
   const id = model.id.trim().toLowerCase();
   // Gateway-qualified IDs are distinct, even when their final segments match.
   return id.includes('/') ? id : id.replace(/[\s._-]+/g, '');
 }
 
-function matchingTargets(source, catalog) {
+export function matchingTargets(source: CursorModel | undefined, catalog: string[]) {
   if (!source) return [];
-  const normalize = (value) => value.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const normalize = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, '');
   const sourceId = normalize(source.id);
   const sourceName = normalize(source.label);
   const exact = catalog.filter((target) => target === source.id || target === source.label);
   if (source.id.includes('/') || source.label.includes('/')) return exact;
   return [...exact, ...catalog.filter((target) => {
     if (exact.includes(target)) return false;
-    const model = normalize(target.split('/').at(-1));
+    const model = normalize(target.slice(target.lastIndexOf('/') + 1));
     return model === sourceId || model === sourceName;
   })];
 }
-
-module.exports = { referenceModels, parseLocalModels, routeAlias, modelIdentity, matchingTargets };

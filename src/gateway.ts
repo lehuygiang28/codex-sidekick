@@ -1,9 +1,16 @@
-const OPENROUTER_CURSOR = 'https://openrouter.ai/api/v1/cursor';
-const OPENROUTER_CODEX = 'https://openrouter.ai/api/v1';
-const VERCEL_CURSOR = 'https://ai-gateway.vercel.sh/cursor/v1';
-const NINE_ROUTER = 'http://127.0.0.1:20128/v1';
+export const OPENROUTER_CURSOR = 'https://openrouter.ai/api/v1/cursor';
+export const OPENROUTER_CODEX = 'https://openrouter.ai/api/v1';
+export const VERCEL_CURSOR = 'https://ai-gateway.vercel.sh/cursor/v1';
+export const NINE_ROUTER = 'http://127.0.0.1:20128/v1';
 
-function baseUrl(value, remoteOnly = false) {
+export type Protocol = 'responses' | 'cursor' | 'chat';
+
+interface GatewayConnection {
+  endpoint: string;
+  apiKey?: string;
+}
+
+export function baseUrl(value: string, remoteOnly = false) {
   let url;
   try {
     url = new URL(value.trim());
@@ -24,8 +31,8 @@ function baseUrl(value, remoteOnly = false) {
   return url.href.replace(/\/$/, '');
 }
 
-function codexConfig({ endpoint, model, envKey }) {
-  const quote = (value) => JSON.stringify(value).replaceAll('\u007f', '\\u007F');
+export function codexConfig({ endpoint, model, envKey }: { endpoint: string; model: string; envKey?: string }) {
+  const quote = (value: string) => JSON.stringify(value).replaceAll('\u007f', '\\u007F');
   return `model = ${quote(model)}
 model_provider = "cursor_codex_gateway"
 
@@ -37,7 +44,7 @@ supports_websockets = false
 ${envKey ? `env_key = ${quote(envKey)}\n` : ''}`;
 }
 
-async function listModels({ endpoint, apiKey }) {
+export async function listModels({ endpoint, apiKey }: GatewayConnection): Promise<string[]> {
   const response = await fetch(`${endpoint}/models`, {
     redirect: 'error', signal: AbortSignal.timeout(15_000),
     headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {},
@@ -46,18 +53,25 @@ async function listModels({ endpoint, apiKey }) {
     await response.body?.cancel();
     throw new Error(`Model catalog returned HTTP ${response.status}.`);
   }
-  const { data } = await response.json();
+  const payload: { data?: unknown } | null = await response.json();
+  const data = payload?.data;
   if (!Array.isArray(data)) throw new Error('Expected an OpenAI-compatible model catalog.');
-  return [...new Set(data.map((entry) => entry?.id).filter((id) => typeof id === 'string' && id.trim() && !/[\x00-\x1F\x7F]/.test(id)))].sort();
+  const ids = data.map((entry: { id?: unknown } | null) => entry?.id)
+    .filter((id): id is string => typeof id === 'string' && !!id.trim() && !/[\x00-\x1F\x7F]/.test(id));
+  return [...new Set(ids)].sort();
 }
 
-async function testGateway({ endpoint, model, protocol, apiKey }) {
+export async function testGateway({ endpoint, model, protocol, apiKey }: GatewayConnection & { model: string; protocol: Protocol }) {
   const responses = protocol === 'responses';
   const prompt = 'Reply with the single word OK.';
-  const body = { model, stream: true };
-  if (responses || protocol === 'cursor') body.input = [{ role: 'user', content: [{ type: 'input_text', text: prompt }] }];
-  else body.messages = [{ role: 'user', content: prompt }];
-  if (responses) body.store = false;
+  const body = {
+    model,
+    stream: true,
+    ...(protocol === 'chat'
+      ? { messages: [{ role: 'user', content: prompt }] }
+      : { input: [{ role: 'user', content: [{ type: 'input_text', text: prompt }] }] }),
+    ...(responses ? { store: false } : {}),
+  };
   const response = await fetch(`${endpoint}/${responses ? 'responses' : 'chat/completions'}`, {
     method: 'POST',
     redirect: 'error',
@@ -95,13 +109,13 @@ async function testGateway({ endpoint, model, protocol, apiKey }) {
         if (!data) continue;
         if (!responses && data === '[DONE]' && hasText) return;
         if (data === '[DONE]') break;
-        let event;
+        let event: { error?: unknown; type?: string; delta?: unknown; choices?: { delta?: { content?: unknown } }[] } | null;
         try {
           event = JSON.parse(data);
         } catch {
           throw new Error('Gateway sent invalid JSON in an SSE event.');
         }
-        if (event?.error || ['error', 'response.failed', 'response.incomplete'].includes(event?.type)) {
+        if (event?.error || ['error', 'response.failed', 'response.incomplete'].includes(event?.type ?? '')) {
           throw new Error('Gateway reported an error or incomplete response in the stream.');
         }
         if (responses && event?.type === 'response.output_text.delta' && event.delta) hasText = true;
@@ -115,5 +129,3 @@ async function testGateway({ endpoint, model, protocol, apiKey }) {
     reader.releaseLock();
   }
 }
-
-module.exports = { baseUrl, codexConfig, listModels, testGateway, OPENROUTER_CURSOR, OPENROUTER_CODEX, VERCEL_CURSOR, NINE_ROUTER };

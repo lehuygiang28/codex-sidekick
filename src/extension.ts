@@ -1,10 +1,10 @@
-const vscode = require('vscode');
-const { baseUrl, codexConfig, testGateway, OPENROUTER_CURSOR, OPENROUTER_CODEX, VERCEL_CURSOR, NINE_ROUTER } = require('./gateway');
-const { createRouterSidebar, showDocument } = require('./router-ui');
+import * as vscode from 'vscode';
+import { baseUrl, codexConfig, testGateway, OPENROUTER_CURSOR, OPENROUTER_CODEX, VERCEL_CURSOR, NINE_ROUTER, type Protocol } from './gateway';
+import { createRouterSidebar, showDocument } from './router-ui';
 
-async function askRoute(protocol) {
+async function askRoute(protocol: Protocol) {
   const cursor = protocol === 'cursor';
-  const presets = [
+  const presets: (vscode.QuickPickItem & { endpoint?: string; envKey?: string; model?: string })[] = [
     { label: '9Router', endpoint: cursor ? undefined : NINE_ROUTER, envKey: 'NINE_ROUTER_API_KEY' },
     { label: 'OpenRouter', endpoint: cursor ? OPENROUTER_CURSOR : OPENROUTER_CODEX, model: '~openai/gpt-sol-latest', envKey: 'OPENROUTER_API_KEY' },
     ...(cursor ? [{ label: 'Vercel AI Gateway', endpoint: VERCEL_CURSOR, envKey: 'AI_GATEWAY_API_KEY' }] : []),
@@ -16,7 +16,7 @@ async function askRoute(protocol) {
     title: 'Gateway base URL', value: preset.endpoint,
     prompt: cursor ? 'Use the gateway endpoint documented for Cursor.' : 'Use a base URL without the operation suffix.',
     validateInput(value) {
-      try { baseUrl(value, cursor); } catch (error) { return error.message; }
+      try { baseUrl(value, cursor); } catch (error) { return error instanceof Error ? error.message : String(error); }
     },
   });
   if (endpoint === undefined) return;
@@ -72,7 +72,7 @@ ${codexConfig({ ...route, envKey: envKey.trim() })}`);
 }
 
 async function runProbe() {
-  const selected = await vscode.window.showQuickPick([
+  const selected = await vscode.window.showQuickPick<vscode.QuickPickItem & { protocol: Protocol }>([
     { label: 'Codex Responses API', protocol: 'responses' },
     { label: 'Cursor gateway adapter (Responses-shaped input)', protocol: 'cursor' },
     { label: 'Standard Chat Completions API', protocol: 'chat' },
@@ -91,17 +91,17 @@ async function runProbe() {
   vscode.window.showInformationMessage(`Gateway streamed text and a completion event for ${route.model}.`);
 }
 
-function activate(context) {
+export function activate(context: vscode.ExtensionContext) {
   const sidebar = createRouterSidebar(context);
   let activeCommand = false;
   for (const [id, handler] of Object.entries({ ...sidebar.handlers, setupCursor, setupCodex, testGateway: runProbe })) {
-    context.subscriptions.push(vscode.commands.registerCommand(`cursorCodex.${id}`, async (...args) => {
+    context.subscriptions.push(vscode.commands.registerCommand(`cursorCodex.${id}`, async (argument: string) => {
       if (activeCommand) return;
       activeCommand = true;
       try {
-        await handler(...args);
+        await handler(argument);
       } catch (error) {
-        vscode.window.showErrorMessage(`Cursor Codex Connector: ${error.message}`);
+        vscode.window.showErrorMessage(`Cursor Codex Connector: ${error instanceof Error ? error.message : String(error)}`);
       } finally {
         activeCommand = false;
         sidebar.refresh();
@@ -109,5 +109,3 @@ function activate(context) {
     }));
   }
 }
-
-module.exports = { activate };

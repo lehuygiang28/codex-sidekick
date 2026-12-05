@@ -1,25 +1,43 @@
-const vscode = require('vscode');
-const { baseUrl, codexConfig, listModels, testGateway, NINE_ROUTER } = require('./gateway');
-const { referenceModels, parseLocalModels, routeAlias, modelIdentity, matchingTargets } = require('./cursor-models');
+import * as vscode from 'vscode';
+import { baseUrl, codexConfig, listModels, testGateway, NINE_ROUTER } from './gateway';
+import { referenceModels, parseLocalModels, routeAlias, modelIdentity, matchingTargets, type CursorModel } from './cursor-models';
+
+interface Route {
+  alias: string;
+  model: string;
+  source?: CursorModel;
+}
+
+interface Connection {
+  endpoint: string;
+  routes: Route[];
+}
+
+interface GatewayCatalog {
+  endpoint: string;
+  models: string[];
+  fetchedAt: number;
+}
 
 const stateKey = 'nineRouterConnection';
 const catalogKey = 'localCursorModelReferences';
 const gatewayCatalogKey = 'nineRouterModelCatalog';
 const gatewayCatalogTtl = 30 * 60 * 1000;
 const envKey = 'NINE_ROUTER_API_KEY';
-const secretKey = (endpoint) => `nineRouterKey:${endpoint}`;
+const secretKey = (endpoint: string) => `nineRouterKey:${endpoint}`;
+const defaultConnection: Connection = { endpoint: NINE_ROUTER, routes: [] };
 
-async function showDocument(language, content) {
+export async function showDocument(language: string, content: string) {
   const document = await vscode.workspace.openTextDocument({ language, content });
   await vscode.window.showTextDocument(document);
 }
 
-async function setEndpoint(context, connection) {
+async function setEndpoint(context: vscode.ExtensionContext, connection: Connection) {
   const endpoint = await vscode.window.showInputBox({
     title: '9Router base URL', value: connection.endpoint,
     prompt: 'Use the OpenAI-compatible URL, usually ending in /v1.',
     validateInput(value) {
-      try { baseUrl(value); } catch (error) { return error.message; }
+      try { baseUrl(value); } catch (error) { return error instanceof Error ? error.message : String(error); }
     },
   });
   if (endpoint === undefined) return;
@@ -34,7 +52,7 @@ async function setEndpoint(context, connection) {
   await context.globalState.update(stateKey, { endpoint: normalized, routes: [] });
 }
 
-async function setKey(context, endpoint) {
+async function setKey(context: vscode.ExtensionContext, endpoint: string) {
   const key = await vscode.window.showInputBox({
     title: `9Router API key for ${new URL(endpoint).host}`, password: true, ignoreFocusOut: true,
     prompt: 'Saved in editor SecretStorage for this URL. Clear it with Remove API Key.',
@@ -45,8 +63,8 @@ async function setKey(context, endpoint) {
   await context.secrets.store(secretKey(endpoint), key.trim());
 }
 
-async function loadGatewayModels(context, connection, apiKey, force = false) {
-  const cached = context.globalState.get(gatewayCatalogKey);
+async function loadGatewayModels(context: vscode.ExtensionContext, connection: Connection, apiKey?: string, force = false) {
+  const cached = context.globalState.get<GatewayCatalog>(gatewayCatalogKey);
   if (!force && cached?.endpoint === connection.endpoint && Date.now() - cached.fetchedAt < gatewayCatalogTtl) {
     return cached.models;
   }
@@ -56,25 +74,25 @@ async function loadGatewayModels(context, connection, apiKey, force = false) {
   return models;
 }
 
-async function editLocalModels(context) {
-  const existing = context.globalState.get(catalogKey, []);
+async function editLocalModels(context: vscode.ExtensionContext) {
+  const existing = context.globalState.get<CursorModel[]>(catalogKey, []);
   const value = await vscode.window.showInputBox({
     title: 'Edit My Cursor Models', value: existing.map((model) => model.label).join(', '),
     prompt: 'Enter names or IDs from your Cursor picker, separated by commas. Saved on this device.',
     validateInput(text) {
-      try { parseLocalModels(text); } catch (error) { return error.message; }
+      try { parseLocalModels(text); } catch (error) { return error instanceof Error ? error.message : String(error); }
     },
   });
   if (value !== undefined) await context.globalState.update(catalogKey, parseLocalModels(value));
 }
 
-async function saveRoute(context, connection, apiKey, existing) {
-  const localModels = context.globalState.get(catalogKey, []);
+async function saveRoute(context: vscode.ExtensionContext, connection: Connection, apiKey?: string, existing?: Route) {
+  const localModels = context.globalState.get<CursorModel[]>(catalogKey, []);
   let source = existing?.source;
   if (!existing) {
-    const unavailable = new Set(connection.routes.filter((route) => route.source).map((route) => modelIdentity(route.source)));
+    const unavailable = new Set(connection.routes.flatMap(({ source }) => source ? [modelIdentity(source)] : []));
     const available = [];
-    for (const [models, description] of [[localModels, 'My Cursor Models'], [referenceModels, 'Public reference']]) {
+    for (const [models, description] of [[localModels, 'My Cursor Models'], [referenceModels, 'Public reference']] as const) {
       for (const model of models) {
         const identity = modelIdentity(model);
         if (unavailable.has(identity)) continue;
@@ -82,7 +100,7 @@ async function saveRoute(context, connection, apiKey, existing) {
         available.push({ ...model, description });
       }
     }
-    const picked = await vscode.window.showQuickPick([
+    const picked = await vscode.window.showQuickPick<vscode.QuickPickItem & { id?: string }>([
       { label: 'Custom route without a Cursor reference' },
       ...available,
     ], {
@@ -105,14 +123,14 @@ async function saveRoute(context, connection, apiKey, existing) {
     },
   });
   if (alias === undefined) return;
-  let catalog = [];
+  let catalog: string[] = [];
   try {
     catalog = await loadGatewayModels(context, connection, apiKey);
   } catch (error) {
-    vscode.window.showWarningMessage(`Could not load 9Router models: ${error.message}`);
+    vscode.window.showWarningMessage(`Could not load 9Router models: ${error instanceof Error ? error.message : String(error)}`);
   }
   const matches = matchingTargets(source, catalog);
-  const selected = await vscode.window.showQuickPick([
+  const selected = await vscode.window.showQuickPick<vscode.QuickPickItem & { model?: string }>([
     ...matches.map((id) => ({ label: id, model: id, description: 'Matching model name' })),
     { label: 'Enter a model ID or combo manually' },
     ...catalog.filter((id) => !matches.includes(id)).map((id) => ({ label: id, model: id })),
@@ -126,7 +144,8 @@ async function saveRoute(context, connection, apiKey, existing) {
   if (target === undefined) return;
   const aliasId = alias.trim();
   const routes = connection.routes.filter((route) => route.alias !== existing?.alias);
-  if (routes.some((route) => route.alias === aliasId || (!existing && source && route.source && modelIdentity(route.source) === modelIdentity(source)))) {
+  const sourceIdentity = source && modelIdentity(source);
+  if (routes.some((route) => route.alias === aliasId || (!existing && route.source && modelIdentity(route.source) === sourceIdentity))) {
     vscode.window.showWarningMessage('This model or alias already has a route. Edit or remove the existing route.');
     return;
   }
@@ -134,7 +153,7 @@ async function saveRoute(context, connection, apiKey, existing) {
   await context.globalState.update(stateKey, { ...connection, routes });
 }
 
-async function useRoute(context, connection, apiKey, route) {
+async function useRoute(context: vscode.ExtensionContext, connection: Connection, apiKey: string | undefined, route: Route) {
   const choices = ['Test Responses stream', 'Generate Codex configuration', 'Show native Cursor alias setup', 'Remove saved route', 'Edit route'];
   const action = await vscode.window.showQuickPick(choices, { placeHolder: `${route.alias} → ${route.model}` });
   switch (action) {
@@ -174,11 +193,11 @@ The BYOK override does not isolate native Grok or Composer in that same instance
   }
 }
 
-async function connectionActions(context) {
-  const connection = context.globalState.get(stateKey, { endpoint: NINE_ROUTER, routes: [] });
+async function connectionActions(context: vscode.ExtensionContext) {
+  const connection = context.globalState.get(stateKey, defaultConnection);
   const apiKey = await context.secrets.get(secretKey(connection.endpoint));
-  const models = context.globalState.get(catalogKey);
-  const gatewayCatalog = context.globalState.get(gatewayCatalogKey);
+  const models = context.globalState.get<CursorModel[]>(catalogKey);
+  const gatewayCatalog = context.globalState.get<GatewayCatalog>(gatewayCatalogKey);
   const catalogSize = gatewayCatalog?.endpoint === connection.endpoint ? gatewayCatalog.models.length : undefined;
   const actions = [
     { id: 'base', label: 'Set Base URL', description: connection.endpoint, icon: 'link', run: () => setEndpoint(context, connection) },
@@ -206,7 +225,7 @@ async function connectionActions(context) {
   return { connection, apiKey, actions };
 }
 
-async function manageRouter(context) {
+async function manageRouter(context: vscode.ExtensionContext) {
   const { connection, apiKey, actions } = await connectionActions(context);
   const menu = [
     ...actions,
@@ -217,8 +236,8 @@ async function manageRouter(context) {
   if (selection) await selection.run();
 }
 
-function createRouterSidebar(context) {
-  const changed = new vscode.EventEmitter();
+export function createRouterSidebar(context: vscode.ExtensionContext) {
+  const changed = new vscode.EventEmitter<void>();
   const providers = {
     'cursorCodex.connection': async () => {
       const { actions } = await connectionActions(context);
@@ -232,11 +251,11 @@ function createRouterSidebar(context) {
       });
     },
     'cursorCodex.routes': () => {
-      const { routes } = context.globalState.get(stateKey, { routes: [] });
+      const { routes } = context.globalState.get(stateKey, defaultConnection);
       if (!routes.length) {
         const item = new vscode.TreeItem('Add your first route');
         item.iconPath = new vscode.ThemeIcon('add');
-        item.command = { command: 'cursorCodex.addRoute', title: item.label };
+        item.command = { command: 'cursorCodex.addRoute', title: 'Add your first route' };
         return [item];
       }
       return routes.map((route) => {
@@ -251,7 +270,7 @@ function createRouterSidebar(context) {
     },
   };
   for (const [viewId, getChildren] of Object.entries(providers)) {
-    context.subscriptions.push(vscode.window.registerTreeDataProvider(viewId, {
+    context.subscriptions.push(vscode.window.registerTreeDataProvider<vscode.TreeItem>(viewId, {
       onDidChangeTreeData: changed.event, getChildren, getTreeItem: (item) => item,
     }));
   }
@@ -265,11 +284,11 @@ function createRouterSidebar(context) {
         const { connection, apiKey } = await connectionActions(context);
         await saveRoute(context, connection, apiKey);
       },
-      connectionAction: async (id) => {
+      connectionAction: async (id: string) => {
         const { actions } = await connectionActions(context);
         await actions.find((action) => action.id === id)?.run();
       },
-      routeAction: async (alias) => {
+      routeAction: async (alias: string) => {
         const { connection, apiKey } = await connectionActions(context);
         const route = connection.routes.find((item) => item.alias === alias);
         if (route) await useRoute(context, connection, apiKey, route);
@@ -277,5 +296,3 @@ function createRouterSidebar(context) {
     },
   };
 }
-
-module.exports = { createRouterSidebar, manageRouter, showDocument };

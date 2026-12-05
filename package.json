@@ -5,42 +5,115 @@
   "version": "0.2.3",
   "publisher": "cursor-codex-connector",
   "license": "UNLICENSED",
-  "engines": { "vscode": "^1.96.0" },
-  "categories": ["AI"],
-  "extensionKind": ["ui"],
-  "main": "./src/extension.js",
+  "engines": {
+    "vscode": "^1.96.0",
+    "node": ">=22"
+  },
+  "categories": [
+    "AI"
+  ],
+  "extensionKind": [
+    "ui"
+  ],
+  "main": "./dist/extension.js",
   "contributes": {
     "viewsContainers": {
-      "activitybar": [{ "id": "cursorCodexRouter", "title": "9Router", "icon": "media/router.svg" }]
+      "activitybar": [
+        {
+          "id": "cursorCodexRouter",
+          "title": "9Router",
+          "icon": "media/router.svg"
+        }
+      ]
     },
     "views": {
       "cursorCodexRouter": [
-        { "id": "cursorCodex.connection", "name": "Connection" },
-        { "id": "cursorCodex.routes", "name": "Model Routes" }
+        {
+          "id": "cursorCodex.connection",
+          "name": "Connection"
+        },
+        {
+          "id": "cursorCodex.routes",
+          "name": "Model Routes"
+        }
       ]
     },
     "commands": [
-      { "command": "cursorCodex.open", "title": "Open 9Router Sidebar", "category": "Cursor Codex Connector" },
-      { "command": "cursorCodex.addRoute", "title": "Add Model Route", "category": "Cursor Codex Connector", "icon": "$(add)" },
-      { "command": "cursorCodex.connectionAction", "title": "9Router Connection Action" },
-      { "command": "cursorCodex.routeAction", "title": "9Router Route Action" },
-      { "command": "cursorCodex.manage", "title": "Manage 9Router Connection and Model Routes", "category": "Cursor Codex Connector" },
-      { "command": "cursorCodex.setupCursor", "title": "Set Up Cursor Model Picker", "category": "Cursor Codex Connector" },
-      { "command": "cursorCodex.setupCodex", "title": "Generate Codex Gateway Configuration", "category": "Cursor Codex Connector" },
-      { "command": "cursorCodex.testGateway", "title": "Test Gateway Streaming", "category": "Cursor Codex Connector" }
+      {
+        "command": "cursorCodex.open",
+        "title": "Open 9Router Sidebar",
+        "category": "Cursor Codex Connector"
+      },
+      {
+        "command": "cursorCodex.addRoute",
+        "title": "Add Model Route",
+        "category": "Cursor Codex Connector",
+        "icon": "$(add)"
+      },
+      {
+        "command": "cursorCodex.connectionAction",
+        "title": "9Router Connection Action"
+      },
+      {
+        "command": "cursorCodex.routeAction",
+        "title": "9Router Route Action"
+      },
+      {
+        "command": "cursorCodex.manage",
+        "title": "Manage 9Router Connection and Model Routes",
+        "category": "Cursor Codex Connector"
+      },
+      {
+        "command": "cursorCodex.setupCursor",
+        "title": "Set Up Cursor Model Picker",
+        "category": "Cursor Codex Connector"
+      },
+      {
+        "command": "cursorCodex.setupCodex",
+        "title": "Generate Codex Gateway Configuration",
+        "category": "Cursor Codex Connector"
+      },
+      {
+        "command": "cursorCodex.testGateway",
+        "title": "Test Gateway Streaming",
+        "category": "Cursor Codex Connector"
+      }
     ],
     "menus": {
-      "view/title": [{ "command": "cursorCodex.addRoute", "when": "view == cursorCodex.routes", "group": "navigation" }],
+      "view/title": [
+        {
+          "command": "cursorCodex.addRoute",
+          "when": "view == cursorCodex.routes",
+          "group": "navigation"
+        }
+      ],
       "commandPalette": [
-        { "command": "cursorCodex.connectionAction", "when": "false" },
-        { "command": "cursorCodex.routeAction", "when": "false" }
+        {
+          "command": "cursorCodex.connectionAction",
+          "when": "false"
+        },
+        {
+          "command": "cursorCodex.routeAction",
+          "when": "false"
+        }
       ]
     }
   },
   "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "build": "esbuild src/extension.ts src/router-ui.ts src/gateway.ts src/cursor-models.ts --platform=node --target=node20 --format=cjs --outdir=dist",
+    "pretest": "npm run typecheck && npm run build",
     "test": "node --test test/gateway.test.js test/router-ui.test.js",
+    "pretest:codex": "npm run build",
     "test:codex": "node --test test/codex.test.js",
+    "vscode:prepublish": "npm run typecheck && npm run build",
     "package": "vsce package --allow-missing-repository --skip-license --out cursor-codex-connector.vsix"
   },
-  "devDependencies": { "@vscode/vsce": "4.1.1" }
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "@types/vscode": "1.96.0",
+    "@vscode/vsce": "4.1.1",
+    "esbuild": "0.28.2",
+    "typescript": "7.0.2"
+  }
 }

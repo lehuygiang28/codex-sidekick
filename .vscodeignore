@@ -1,4 +1,6 @@
 .gitignore
+src/**
+tsconfig.json
 test/**
 package-lock.json
 *.vsix
