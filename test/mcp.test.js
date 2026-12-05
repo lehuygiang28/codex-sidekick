@@ -87,11 +87,10 @@ test('MCP exposes prompts, resources and tools and delegates to the exact saved 
   assert.equal(error.isError, true);
   assert.match(error.content[0].text, /HTTP 503/);
 
-  const controller = new AbortController();
-  const pending = client.callTool({ name: 'delegate_to_gpt', arguments: { route: 'gpt-review', task: 'Wait for cancellation' } }, undefined, { signal: controller.signal });
+  const pending = call('delegate_to_gpt', { route: 'gpt-review', task: 'Wait for cancellation' });
   const rejected = assert.rejects(pending);
   await started.promise;
-  controller.abort();
+  await client.close();
   await rejected;
   await disconnected.promise;
 });
