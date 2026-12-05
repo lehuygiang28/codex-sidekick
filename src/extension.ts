@@ -95,11 +95,11 @@ export function activate(context: vscode.ExtensionContext) {
   const sidebar = createRouterSidebar(context);
   let activeCommand = false;
   for (const [id, handler] of Object.entries({ ...sidebar.handlers, setupCursor, setupCodex, testGateway: runProbe })) {
-    context.subscriptions.push(vscode.commands.registerCommand(`cursorCodex.${id}`, async (argument: string) => {
+    context.subscriptions.push(vscode.commands.registerCommand(`cursorCodex.${id}`, async (argument: string, action?: string) => {
       if (activeCommand) return;
       activeCommand = true;
       try {
-        await handler(argument);
+        await handler(argument, action);
       } catch (error) {
         vscode.window.showErrorMessage(`Cursor Codex Connector: ${error instanceof Error ? error.message : String(error)}`);
       } finally {

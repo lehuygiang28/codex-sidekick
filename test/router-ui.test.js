@@ -23,14 +23,28 @@ test('connector UI saves endpoint-scoped key and mapping, tests target, and gene
   const picks = [];
   const inputs = [];
   const documents = [];
-  const providers = new Map();
+  let provider;
+  const messages = [];
+  const commands = [];
+  let receive;
+  const disposable = { dispose() {} };
+  const view = {
+    visible: true,
+    onDidChangeVisibility() { return disposable; },
+    onDidDispose() { return disposable; },
+    webview: {
+      cspSource: 'https://extension.invalid',
+      asWebviewUri: (uri) => uri,
+      onDidReceiveMessage(listener) { receive = listener; return disposable; },
+      async postMessage(message) { messages.push(message); },
+    },
+  };
   const vscode = {
-    EventEmitter: class { event() {} fire() {} },
-    TreeItem: class { constructor(label) { this.label = label; } },
-    ThemeIcon: class { constructor(id) { this.id = id; } },
+    Uri: { joinPath: (...parts) => parts.join('/') },
     ProgressLocation: { Notification: 15 },
+    commands: { async executeCommand(...args) { commands.push(args); } },
     window: {
-      registerTreeDataProvider(id, provider) { providers.set(id, provider); },
+      registerWebviewViewProvider(id, value) { assert.equal(id, 'cursorCodex.dashboard'); provider = value; },
       async showQuickPick(items) {
         const label = picks.shift();
         if (typeof label === 'function') return label(items);
@@ -46,6 +60,7 @@ test('connector UI saves endpoint-scoped key and mapping, tests target, and gene
       },
       async showTextDocument(document) { documents.push(document); },
       async showInformationMessage() {},
+      async showWarningMessage(_message, options, action) { assert.equal(options.modal, true); return action; },
       async withProgress(_options, fn) { return fn(); },
     },
     workspace: { async openTextDocument(document) { return document; } },
@@ -64,33 +79,42 @@ test('connector UI saves endpoint-scoped key and mapping, tests target, and gene
   const secrets = new Map();
   const context = {
     subscriptions: [],
+    extensionUri: 'file:///extension',
     globalState: { get: (key, fallback) => state.get(key) ?? fallback, update: (key, value) => state.set(key, value) },
     secrets: { get: (key) => secrets.get(key), store: (key, value) => secrets.set(key, value) },
   };
   const { handlers } = createRouterSidebar(context);
-  const connection = providers.get('cursorCodex.connection');
-  const routes = providers.get('cursorCodex.routes');
-  assert.equal(routes.getChildren()[0].command.command, 'cursorCodex.addRoute');
+  provider.resolveWebviewView(view);
+  assert.match(view.webview.html, /default-src 'none'/);
+  assert.match(view.webview.html, /dashboard\.js/);
+  const dashboard = async () => {
+    await receive({ type: 'ready' });
+    return messages.at(-1).state;
+  };
+  assert.deepEqual((await dashboard()).routes, []);
+  await receive({ type: 'route', alias: 'router-gpt-6-2-astra', action: 'edit' });
+  await receive({ type: 'route', alias: 'router-gpt-6-2-astra', action: 'unknown' });
+  assert.deepEqual(commands, [['cursorCodex.routeAction', 'router-gpt-6-2-astra', 'edit']]);
   inputs.push(endpoint);
-  await handlers.connectionAction((await connection.getChildren())[0].command.arguments[0]);
+  await handlers.connectionAction('base');
   inputs.push('fixture-credential');
   await handlers.connectionAction('key');
   inputs.push('My Cursor Model, gpt-6.2-astra');
   await handlers.connectionAction('catalog');
-  assert.equal((await connection.getChildren()).find((item) => item.label === 'Edit My Cursor Models').description, '2 local models');
+  assert.equal((await dashboard()).localModelCount, 2);
   picks.push('gpt-6.2-astra', 'cx/test-codex'); inputs.push('router-gpt-6-2-astra');
   await handlers.addRoute();
-  const route = routes.getChildren()[0];
-  assert.match(route.tooltip, /Cursor reference: gpt-6\.2-astra/);
-  assert.equal(route.description, 'gpt-6.2-astra → cx/test-codex');
+  const [route] = (await dashboard()).routes;
+  assert.equal(route.source.label, 'gpt-6.2-astra');
+  assert.equal(route.model, 'cx/test-codex');
   picks.push('Test Responses stream');
-  await handlers.routeAction(route.id);
+  await handlers.routeAction(route.alias);
   picks.push('Generate Codex configuration', 'API key via environment variable');
-  await handlers.routeAction(route.id);
+  await handlers.routeAction(route.alias);
 
   assert.deepEqual(requests, [['/v1/models', 'Bearer fixture-credential', ''], ['/v1/responses', 'Bearer fixture-credential', 'cx/test-codex']]);
   assert.deepEqual([...secrets.keys()], [`nineRouterKey:${endpoint}`]);
-  assert.doesNotMatch(JSON.stringify([...state.values(), ...documents]), /fixture-credential/);
+  assert.doesNotMatch(JSON.stringify([...state.values(), ...documents, ...messages]), /fixture-credential/);
   assert.match(documents[0].content, /model = "cx\/test-codex"/);
   assert.match(documents[0].content, /env_key = "NINE_ROUTER_API_KEY"/);
 
@@ -103,21 +127,21 @@ test('connector UI saves endpoint-scoped key and mapping, tests target, and gene
   await reopened.addRoute();
   assert.equal(requests.filter(([url]) => url === '/v1/models').length, 1);
 
-  picks.push('Edit route', 'Enter a model ID or combo manually');
-  inputs.push(route.id, 'astra-combo');
-  await reopened.routeAction(route.id);
-  assert.equal(routes.getChildren().filter(({ id }) => id === route.id).length, 1);
-  assert.equal(routes.getChildren().find(({ id }) => id === route.id).description, 'gpt-6.2-astra → astra-combo');
-  picks.push('Remove saved route');
-  await reopened.routeAction(route.id);
-  assert.ok(!routes.getChildren().some(({ id }) => id === route.id));
+  picks.push('Enter a model ID or combo manually');
+  inputs.push(route.alias, 'astra-combo');
+  await reopened.routeAction(route.alias, 'edit');
+  const edited = (await dashboard()).routes.filter(({ alias }) => alias === route.alias);
+  assert.equal(edited.length, 1);
+  assert.equal(edited[0].model, 'astra-combo');
+  await reopened.routeAction(route.alias, 'remove');
+  assert.ok(!(await dashboard()).routes.some(({ alias }) => alias === route.alias));
 
   await reopened.connectionAction('refreshModels');
   assert.equal(requests.filter(([url]) => url === '/v1/models').length, 2);
 
   inputs.push('fixture-new-key');
   await reopened.connectionAction('key');
-  picks.push('gpt-6.2-astra', 'cx/test-codex'); inputs.push(route.id);
+  picks.push('gpt-6.2-astra', 'cx/test-codex'); inputs.push(route.alias);
   await reopened.addRoute();
   assert.equal(requests.filter(([url]) => url === '/v1/models').length, 3);
   assert.equal(requests.at(-1)[1], 'Bearer fixture-new-key');

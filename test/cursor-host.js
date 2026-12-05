@@ -13,7 +13,7 @@ exports.run = async function run() {
   }
   const manifest = extension.packageJSON.contributes;
   assert.equal(manifest.viewsContainers.activitybar[0].title, '9Router');
-  assert.deepEqual(manifest.views.cursorCodexRouter.map(({ name }) => name), ['Connection', 'Model Routes']);
+  assert.deepEqual(manifest.views.cursorCodexRouter, [{ id: 'cursorCodex.dashboard', type: 'webview', name: 'Routing Dashboard' }]);
   await vscode.commands.executeCommand('cursorCodex.open');
   const closing = setTimeout(() => {
     void vscode.commands.executeCommand('workbench.action.closeQuickOpen');
@@ -23,5 +23,5 @@ exports.run = async function run() {
   } finally {
     clearTimeout(closing);
   }
-  console.log(`CURSOR_HOST_OK ${extension.id}@${extension.packageJSON.version}; 9Router sidebar opened; Connection and Model Routes registered; manage UI invocation returned`);
+  console.log(`CURSOR_HOST_OK ${extension.id}@${extension.packageJSON.version}; dashboard focus and manage commands returned`);
 };

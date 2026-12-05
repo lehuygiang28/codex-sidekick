@@ -3,9 +3,10 @@
     "target": "ES2022",
     "module": "Node16",
     "strict": true,
+    "jsx": "react-jsx",
     "noEmit": true,
     "types": ["node", "vscode"],
     "lib": ["ES2022", "DOM", "DOM.Iterable"]
   },
-  "include": ["src/**/*.ts"]
+  "include": ["src/**/*.ts", "webview"]
 }

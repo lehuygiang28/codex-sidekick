@@ -2,7 +2,7 @@
   "name": "cursor-codex-connector",
   "displayName": "Cursor Codex Connector",
   "description": "Set up Cursor and Codex with OpenAI-compatible gateways and verify model streaming.",
-  "version": "0.2.3",
+  "version": "0.3.2",
   "publisher": "cursor-codex-connector",
   "license": "UNLICENSED",
   "engines": {
@@ -29,12 +29,9 @@
     "views": {
       "cursorCodexRouter": [
         {
-          "id": "cursorCodex.connection",
-          "name": "Connection"
-        },
-        {
-          "id": "cursorCodex.routes",
-          "name": "Model Routes"
+          "type": "webview",
+          "id": "cursorCodex.dashboard",
+          "name": "Routing Dashboard"
         }
       ]
     },
@@ -83,7 +80,7 @@
       "view/title": [
         {
           "command": "cursorCodex.addRoute",
-          "when": "view == cursorCodex.routes",
+          "when": "view == cursorCodex.dashboard",
           "group": "navigation"
         }
       ],
@@ -101,7 +98,9 @@
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
-    "build": "esbuild src/extension.ts src/router-ui.ts src/gateway.ts src/cursor-models.ts --platform=node --target=node20 --format=cjs --outdir=dist",
+    "build": "npm run build:host && npm run build:dashboard",
+    "build:host": "esbuild src/*.ts --platform=node --target=node20 --format=cjs --outdir=dist",
+    "build:dashboard": "esbuild webview/dashboard.tsx --bundle --minify --target=chrome128 --outdir=dist",
     "pretest": "npm run typecheck && npm run build",
     "test": "node --test test/gateway.test.js test/router-ui.test.js",
     "pretest:codex": "npm run build",
@@ -110,10 +109,16 @@
     "package": "vsce package --allow-missing-repository --skip-license --out cursor-codex-connector.vsix"
   },
   "devDependencies": {
+    "@radix-ui/react-dropdown-menu": "2.2.2",
     "@types/node": "22.20.7",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
     "@types/vscode": "1.96.0",
     "@vscode/vsce": "4.1.1",
     "esbuild": "0.28.2",
+    "lucide-react": "1.88.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
     "typescript": "7.0.2"
   }
 }
