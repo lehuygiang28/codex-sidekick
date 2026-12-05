@@ -1,8 +1,8 @@
 const assert = require('node:assert/strict');
 const { createServer } = require('node:http');
 const test = require('node:test');
-const { baseUrl, codexConfig, testGateway, OPENROUTER_CURSOR, OPENROUTER_CODEX } = require('../dist/gateway');
-const { parseLocalModels, routeAlias, matchingTargets } = require('../dist/cursor-models');
+const { baseUrl, codexConfig, testGateway, OPENROUTER_CURSOR, OPENROUTER_CODEX } = require('../dist/test/gateway');
+const { parseLocalModels, routeAlias, matchingTargets } = require('../dist/test/cursor-models');
 
 test('local model list accepts picker names or IDs without a Cursor request and suggests exact normalized matches', () => {
   const models = parseLocalModels('GPT-5.6 Sol, gpt-5.6 sol\nComposer 2.5');
@@ -11,7 +11,7 @@ test('local model list accepts picker names or IDs without a Cursor request and 
   assert.deepEqual(matchingTargets(models[0], ['cx/gpt-5.6-terra', 'cx/gpt-5.6-sol', 'gpt-5.6-sol-fast']), ['cx/gpt-5.6-sol']);
   const [nested, combo] = parseLocalModels('team/openai/gpt-review, review-combo');
   assert.deepEqual(matchingTargets(nested, ['openai/gpt-review', 'team/openai/gpt-review']), ['team/openai/gpt-review']);
-  assert.deepEqual(matchingTargets(combo, ['cx/review-combo', 'review-combo']), ['review-combo', 'cx/review-combo']);
+  assert.deepEqual(matchingTargets(combo, ['openai/review-combo', 'review-combo']), ['review-combo', 'openai/review-combo']);
 });
 
 test('separate Cursor and Codex URLs and reject unsafe base URLs', () => {

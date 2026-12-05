@@ -4,14 +4,14 @@ const Module = require('node:module');
 const { test } = require('node:test');
 const { Client } = require('@modelcontextprotocol/sdk/client/index.js');
 const { StreamableHTTPClientTransport } = require('@modelcontextprotocol/sdk/client/streamableHttp.js');
-const { startDelegationServer } = require('../dist/mcp');
+const { startDelegationServer } = require('../dist/test/mcp');
 const load = Module._load;
 Module._load = function (name, ...args) {
   return name === 'vscode' ? {} : load.call(this, name, ...args);
 };
 let createDelegation;
 try {
-  ({ createDelegation } = require('../dist/router-ui'));
+  ({ createDelegation } = require('../dist/test/router-ui'));
 } finally {
   Module._load = load;
 }

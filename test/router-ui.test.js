@@ -71,7 +71,7 @@ test('connector UI saves endpoint-scoped key and mapping, tests target, and gene
   };
   let createRouterSidebar;
   try {
-    ({ createRouterSidebar } = require('../dist/router-ui'));
+    ({ createRouterSidebar } = require('../dist/test/router-ui'));
   } finally {
     Module._load = load;
   }
