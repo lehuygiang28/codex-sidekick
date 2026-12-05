@@ -1,61 +1,51 @@
 # Cursor Codex Connector
 
-Extension cho Cursor/Grok Build để kết nối Codex với 9Router hoặc gateway OpenAI-compatible. Cách khuyến nghị: **dùng Codex ở sidebar và giữ OpenAI BYOK của Cursor ở trạng thái tắt** để tiếp tục dùng Grok/Composer native trong cùng cửa sổ.
+Route the official Codex sidebar through 9Router from Cursor or Grok Build. Use the **9Router** dashboard to configure a gateway, map models, test streaming, and generate Codex configuration. Cursor's built-in Chat and Agent can continue using their native routing with OpenAI BYOK off.
 
-## Cài đặt
+## Install and open
 
-Trong Cursor, mở Command Palette (`Ctrl+Shift+P` / `Cmd+Shift+P`) → **Extensions: Install from VSIX…** → chọn `cursor-codex-connector.vsix`. Hoặc chạy:
+From **Extensions → … → Install from VSIX**, select `cursor-codex-connector.vsix`. Alternatively:
 
-```powershell
-cursor --install-extension .\cursor-codex-connector.vsix
+```sh
+cursor --install-extension cursor-codex-connector.vsix
 ```
 
-Cài [Codex IDE extension chính thức](https://developers.openai.com/codex/ide/) (`openai.chatgpt`) nếu chưa có.
+Open **9Router** from the Activity Bar in the editor window. Check the Activity Bar overflow if the icon is hidden. The Command Palette action **Cursor Codex Connector: Open 9Router Sidebar** opens the same dashboard. If an already-open window shows a blank sidebar after upgrading, run **Developer: Reload Window** and reopen 9Router.
 
-## Mở sidebar và tạo route
+Install the official Codex extension (`openai.chatgpt`) separately to run Codex in the editor.
 
-Trong **Editor Window**, bấm **9Router** (biểu tượng nhánh) trên Activity Bar phía trên sidebar trái. Nếu thanh nằm ngang và đã đầy, mở menu tràn cạnh các biểu tượng Explorer/Extensions rồi chọn **9Router**; có thể ghim mục này. Lệnh **Cursor Codex Connector: Open 9Router Sidebar** là đường mở thay thế.
+## Connect and map a model
 
-1. Trong **Connection**, chọn **Set Base URL** (mặc định `http://127.0.0.1:20128/v1`) và **Set API Key** nếu gateway yêu cầu. Key lưu trong SecretStorage riêng cho URL này. **Check 9Router Connection** kiểm tra khả năng đọc catalog.
-2. Tùy chọn: **Edit My Cursor Models** để lưu tên/ID bạn thấy trong picker, phân tách bằng dấu phẩy. Danh sách này được ưu tiên khi tạo route; danh sách tham khảo đi kèm được ghi nhãn riêng. Extension không gọi API Cursor và không đọc dữ liệu nội bộ của app.
-3. Trong **Model Routes**, bấm **+** hoặc **Add your first route**. Chọn model Cursor làm tham chiếu hoặc chọn route tùy chỉnh. Sửa alias gợi ý nếu cần, rồi chọn model/combo đích từ `/v1/models` của 9Router. Model trùng tên được đưa lên đầu; bạn cũng có thể nhập đích thủ công.
-4. Chọn route → **Test Responses stream** để kiểm tra, rồi **Generate Codex configuration**. Trong sidebar Codex, mở **Codex Settings → Open config.toml**. Gộp hai khóa cấp cao nhất (`model`, `model_provider`) và bảng provider vào config người dùng. Các khóa cấp cao nhất nằm trước bảng TOML đầu tiên. Config này dùng chung với Codex CLI.
-5. Nếu bật API-key auth, đặt `NINE_ROUTER_API_KEY` trong môi trường mà tiến trình Cursor có thể đọc, chẳng hạn trong **Environment Variables → User variables** trên Windows. SecretStorage của connector dùng cho catalog/probe; Codex chính thức đọc biến môi trường riêng. Thoát hẳn Cursor và mở lại.
-6. Mở thread mới trong sidebar Codex, gửi một prompt ngắn, rồi kiểm tra model trong log Usage của 9Router. Tiếp theo thử yêu cầu Codex đọc một file để kiểm tra tool call. Đổi route bằng cách tạo lại config cho route được chọn.
+1. Open **Gateway settings** using the sliders icon. Select **Edit URL** (default `http://127.0.0.1:20128/v1`). Use HTTPS for remote gateways. Select **Set API key** if the gateway requires authentication.
+2. Select **Refresh models** to fetch the model and combo catalog immediately. Adding or editing a route also fetches the catalog if needed; a successful catalog is cached locally for 30 minutes across editor restarts. Changing the URL or key clears the cache.
+3. In **Model routes**, select **Add route**. Pick a Cursor reference or a custom route, review the alias, and choose the exact 9Router target. Matching names appear first. You can also enter a target ID manually.
+4. Edit a route with its pencil button. Open **More actions** for **Test stream**, **Generate Codex config**, **Cursor alias setup**, or **Remove route**. Use **Filter routes** to search saved aliases, references, and targets. Each Cursor reference can have one saved route; remove the route to make its reference selectable again.
 
-Ví dụ danh sách cục bộ có thể dán vào **Edit My Cursor Models** (gồm các model và custom ID hiển thị đang bật trong ảnh Cursor Settings):
+Under **Gateway settings → Edit My Cursor Models**, paste comma-separated names or exact IDs from the Cursor picker. These local references appear before the bundled examples. Preserve slashes in IDs such as `team/openai/gpt-review`; matching for a qualified ID requires the complete ID. The bundled examples do not describe your account's enabled models or guarantee availability on 9Router.
 
-```text
-Grok 4.7, Grok 4.6, Composer 2.5, Claude Opus 5.5, Gemini 4 Neon, GPT-6.2 Sol, GPT-6.2 Astra, GPT-5.6 Terra, Claude Sonnet 5.5, Muse Wonder, 5.6-terra-combo, review-combo, cn/claude-sonnet-5-5, team/openai/gpt-review, cn/claude-opus-5-5
-```
+## Use a route in Codex
 
-Giữ nguyên các ID có `/` khi nhập. Extension chỉ gợi ý chúng khi cả ID trùng với catalog 9Router; bạn vẫn có thể chọn một đích khác. Trạng thái bật trong Cursor không xác nhận model đó có trên 9Router.
+1. Select **Test stream** to verify the target returns Responses API text and completion events.
+2. Select **Codex config**, then open **Codex Settings → Open config.toml** in the official extension. Merge the generated `model` and `model_provider` keys before the first TOML table and add or update the generated provider table. This config is shared with the Codex CLI.
+3. If authentication is required, make `NINE_ROUTER_API_KEY` available to the Cursor process and fully restart it. The Connector's stored key is used for its catalog and probe requests; Codex reads its own environment. Generated TOML contains the variable name only.
+4. Start a new Codex thread. Send a short prompt, then verify the target in 9Router's request or usage logs. Try a tool call to verify your gateway supports the full workflow.
 
-Danh sách model đích được lưu cục bộ 30 phút và dùng lại khi thêm hoặc sửa route, kể cả sau khi mở lại Cursor. Nếu vừa đổi model/combo trên 9Router, chọn **Connection → Refresh 9Router Models**. Đổi Base URL hoặc API key sẽ xóa cache cũ.
+Keep **Use OpenAI API Key** and **Override OpenAI Base URL** off in Cursor for this setup. For an optional native Cursor picker integration, use an isolated editor profile. A saved route does not create a 9Router server alias or change Cursor's native picker.
 
-Mỗi model tham chiếu Cursor chỉ tạo được một route. Model đã có route sẽ ẩn khỏi danh sách **Add Model Route**, kể cả khi tên hiển thị và ID chỉ khác dấu phân cách. Để đổi đích, chọn route đó → **Edit route**; chọn **Remove saved route** để xóa và đưa model trở lại danh sách.
+## Development
 
-Gateway khác: dùng **Generate Codex Gateway Configuration** hoặc **Test Gateway Streaming**. Tính tương thích với Chat Completions không đảm bảo Codex chạy được; Codex cần Responses API với SSE và tool calls.
+Use Node.js 22 or newer and npm. The extension uses strict TypeScript and public VS Code APIs; esbuild emits CommonJS for the editor host and bundles React, Radix UI menus, and Lucide icons into local webview assets. The sidebar follows editor theme tokens.
 
-## Nếu cần custom model trong picker native
-
-Tạo alias trong Dashboard 9Router hoặc đặt tên cho combo; nhập **chính xác** alias/combo hoặc model ID vào Cursor. Connector lưu mapping để chọn/test/tạo config, còn 9Router thực thi alias cho request native. Không map đè tên của model tích hợp như Grok/Composer.
-
-Chạy **Cursor Codex Connector: Set Up Cursor Model Picker** để tạo hướng dẫn BYOK. Nếu muốn giữ cả hai loại picker, thử một **instance có thư mục dữ liệu riêng** cho BYOK:
-
-```powershell
-cursor --user-data-dir "$env:LOCALAPPDATA\Cursor-9Router" --new-window
-```
-
-Đăng nhập trong cửa sổ đó, bật OpenAI key + base URL override ở đó, và kiểm tra gateway log. Giữ cả hai toggle tắt trong instance dùng model native; đừng bật đồng bộ các cài đặt BYOK giữa hai instance. Endpoint cho picker phải tới được từ backend Cursor, và có thể cần adapter riêng cho request của Cursor. `127.0.0.1` dùng được cho Codex chạy trên cùng máy; đường BYOK qua Cursor không tới được loopback trên máy bạn.
-
-OpenAI BYOK và base URL override không chia theo từng model; việc chọn Grok/Composer có thể bị reject trước khi request tới 9Router. Để khôi phục, tắt **Use OpenAI API Key** và **Override OpenAI Base URL**. 
-
-## Build và test
-
-```powershell
+```sh
 npm ci
 npm test
-npm run test:codex  # Cần codex trên PATH; chạy với config tạm và mock gateway
+npm run test:codex
 npm run package
 ```
+
+- `npm test` type-checks, builds, and tests model matching, gateway protocols, dashboard messages, and saved routes against a loopback fixture.
+- `npm run test:codex` requires the Codex CLI on `PATH` and sends a real CLI request to a mock Responses gateway.
+- `npm run package` builds `cursor-codex-connector.vsix`. Run `npm run build` to produce `dist/` without packaging.
+- `test/cursor-host.js` is the Cursor host smoke test. Launch Cursor with an isolated `--user-data-dir`, the VSIX installation directory as `--extensionDevelopmentPath`, and the absolute test file as `--extensionTestsPath`.
+
+`src/extension.ts` registers commands, `src/router-ui.ts` owns routes and interactive workflows, `src/gateway.ts` handles protocols, and `src/sidebar.ts` connects the dashboard in `webview/` to the host. Connection settings, local references, and cached model IDs stay in extension storage. API keys stay in editor SecretStorage; the dashboard receives only whether a key is saved. The extension does not query Cursor APIs or read Cursor's private storage.
