@@ -111,7 +111,7 @@
     "pretest:codex": "npm run build:test",
     "test:codex": "node --test test/codex.test.js",
     "vscode:prepublish": "npm run typecheck && npm run build",
-    "package": "vsce package --out cursor-codex-connector.vsix"
+    "package": "vsce package --no-dependencies --out cursor-codex-connector.vsix"
   },
   "devDependencies": {
     "@radix-ui/react-dropdown-menu": "2.2.2",
