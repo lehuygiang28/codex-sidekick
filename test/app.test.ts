@@ -4,6 +4,21 @@ import { createApp } from '../src/app.js';
 import { config, parseModels, selectModel } from '../src/config.js';
 import edge from '../src/edge.js';
 
+test('dashboard and health HEAD requests preserve GET status and headers without a body', async () => {
+  const app = createApp(config({}, true), async ({ task }) => ({
+    requestedModel: null,
+    text: task,
+  }));
+  for (const path of ['/', '/healthz', '/dashboard.css', '/dashboard.js']) {
+    const get = await app.request(path);
+    const head = await app.request(path, { method: 'HEAD' });
+    assert.equal(get.status, 200);
+    assert.equal(head.status, get.status);
+    assert.deepEqual([...head.headers], [...get.headers]);
+    assert.equal(head.body, null);
+  }
+});
+
 const token = 'fixture-mcp-token-12345678901234567890';
 const env = {
   SIDEKICK_HTTP_ENABLED: 'true',

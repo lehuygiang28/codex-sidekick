@@ -25,11 +25,16 @@ export async function listen() {
     },
     (info) => console.error(`Codex Sidekick HTTP listening on port ${info.port}`),
   );
-  for (const signal of ['SIGTERM', 'SIGINT']) {
-    process.once(signal, () => {
-      shutdown.abort();
-      server.close();
-    });
-  }
+  const stop = () => {
+    shutdown.abort();
+    server.close();
+  };
+  process.once('SIGTERM', stop);
+  process.once('SIGINT', stop);
+  server.once('close', () => {
+    shutdown.abort();
+    process.off('SIGTERM', stop);
+    process.off('SIGINT', stop);
+  });
   return server;
 }
