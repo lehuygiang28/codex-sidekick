@@ -2,11 +2,12 @@
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { createMcp } from '../src/mcp.js';
 import { delegate, models } from '../src/worker.js';
+import { sessionDelegate } from '../src/codex-sessions.js';
 
 async function main([command, ...args]: string[]) {
   if (command === 'serve' && !args.length) {
     const shutdown = new AbortController();
-    const server = createMcp(models(), delegate, shutdown.signal);
+    const server = createMcp(models(), sessionDelegate(shutdown.signal), shutdown.signal);
     server.server.onclose = shutdown.abort.bind(shutdown);
     await server.connect(new StdioServerTransport());
   } else if (command === 'serve-http' && !args.length) {

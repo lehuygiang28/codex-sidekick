@@ -29,6 +29,9 @@ test('real Codex CLI routes the configured model to a mock Responses gateway', a
       return;
     }
     const body = JSON.parse(raw);
+    const input = JSON.stringify(body.input);
+    if (input.includes('FOLLOW_UP')) assert.match(input, /SESSION_CONTEXT_MARKER/);
+    if (input.includes('FRESH_SESSION')) assert.doesNotMatch(input, /SESSION_CONTEXT_MARKER/);
     if (JSON.stringify(body.input).includes('FAIL_WORKER')) {
       reply.writeHead(400, { 'Content-Type': 'application/json' }).end('fixture-private-stderr');
       return;
@@ -119,7 +122,13 @@ test('real Codex CLI routes the configured model to a mock Responses gateway', a
     arguments: { model, task: 'Reply CONNECTOR_OK.' },
   });
   assert.equal(reply.isError, undefined, JSON.stringify(reply.content));
-  assert.deepEqual(reply.structuredContent, { requestedModel: model, text: 'CONNECTOR_OK' });
+  const localSessionId = (reply.structuredContent as { sessionId: string }).sessionId;
+  assert.match(localSessionId, /^[a-f0-9-]{36}$/);
+  assert.deepEqual(reply.structuredContent, {
+    requestedModel: model,
+    text: 'CONNECTOR_OK',
+    sessionId: localSessionId,
+  });
   await client.close();
   const run = promisify(execFile)(process.execPath, [entry, 'ask'], { env, timeout: 45000 });
   run.child.stdin?.end('Reply CONNECTOR_OK.');
@@ -236,10 +245,25 @@ test('real Codex CLI routes the configured model to a mock Responses gateway', a
   assert.deepEqual(await dashboardResult.json(), { requestedModel: model, text: 'CONNECTOR_OK' });
   const result = await remote.callTool({
     name: 'delegate_to_codex',
-    arguments: { task: 'Reply CONNECTOR_OK.' },
+    arguments: { task: 'SESSION_CONTEXT_MARKER. Reply CONNECTOR_OK.' },
   });
   assert.equal(result.isError, undefined, JSON.stringify(result.content));
-  assert.deepEqual(result.structuredContent, { requestedModel: model, text: 'CONNECTOR_OK' });
+  const sessionId = (result.structuredContent as { sessionId: string }).sessionId;
+  assert.match(sessionId, /^[a-f0-9-]{36}$/);
+  const followUp = await remote.callTool({
+    name: 'delegate_to_codex',
+    arguments: { sessionId, task: 'FOLLOW_UP' },
+  });
+  assert.deepEqual(followUp.structuredContent, {
+    requestedModel: model,
+    text: 'CONNECTOR_OK',
+    sessionId,
+  });
+  const fresh = await remote.callTool({
+    name: 'delegate_to_codex',
+    arguments: { task: 'FRESH_SESSION' },
+  });
+  assert.notEqual((fresh.structuredContent as { sessionId: string }).sessionId, sessionId);
   const failedResult = await remote.callTool({
     name: 'delegate_to_codex',
     arguments: { task: 'FAIL_WORKER' },
@@ -254,7 +278,7 @@ test('real Codex CLI routes the configured model to a mock Responses gateway', a
   });
   assert.doesNotMatch(stderr, /fixture-private-query|unlisted-fixture-path|CONNECTOR_OK|test-only/);
   assert.ok(!stderr.includes(token));
-  assert.equal(calls.length, 4);
+  assert.equal(calls.length, 6);
   assert.ok(
     calls.every(
       (call) =>

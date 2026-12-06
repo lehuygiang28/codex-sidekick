@@ -93,6 +93,13 @@ test('edge MCP advertises 9router presets and delegates through Responses', asyn
     { type: 'text', text: JSON.stringify(reply.structuredContent) },
   ]);
   assert.equal(upstream.mock.calls.length, 1);
+  const unsupported = await client.callTool({
+    name: 'delegate_to_codex',
+    arguments: { task: 'Example', sessionId: 'a72b33dd-3f92-4821-b57b-01ea6074d855' },
+  });
+  assert.equal(unsupported.isError, true);
+  assert.match(JSON.stringify(unsupported.content), /SESSIONS_UNSUPPORTED/);
+  assert.equal(upstream.mock.calls.length, 1);
   upstream.mockRejectedValueOnce(new Error('sensitive provider diagnostic'));
   const failure = await client.callTool({
     name: 'delegate_to_codex',

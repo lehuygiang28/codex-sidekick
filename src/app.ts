@@ -12,6 +12,7 @@ export function createApp(
   settings: Config,
   delegate: Delegate,
   shutdown = new AbortController().signal,
+  mcpDelegate = delegate,
 ) {
   const authenticate = bearerAuth({ token: settings.token });
   const protectedRoute = (allowDashboard: boolean) =>
@@ -42,5 +43,5 @@ export function createApp(
     .use('/mcp', protectedRoute(false))
     .route('/', dashboardRoutes(settings))
     .route('/api', delegationRoutes(settings, delegate, requestSignal, limitBody))
-    .route('/mcp', mcpRoutes(settings, delegate, requestSignal, limitBody));
+    .route('/mcp', mcpRoutes(settings, mcpDelegate, requestSignal, limitBody));
 }

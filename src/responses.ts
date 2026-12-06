@@ -54,6 +54,11 @@ function parseResponse(raw: string) {
 let active = 0;
 export function responsesDelegate(settings: Config): Delegate {
   return async (task, signal) => {
+    if (task.sessionId)
+      throw new DelegationError(
+        'SESSIONS_UNSUPPORTED',
+        'This Responses server does not support Codex sessions. Omit sessionId and include the relevant context in task.',
+      );
     const model = selectModel(task, settings.models);
     if (signal.aborted) throw new DelegationError('CANCELLED', 'Delegation cancelled.');
     if (active >= 2) throw new DelegationError('BUSY', 'Delegation is busy. Retry shortly.', true);

@@ -11,11 +11,13 @@ export const presets = [
 ] as const;
 
 const modelId = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/);
+export const sessionIdSchema = z.uuid();
 export const taskSchema = z
   .object({ task: z.string().trim().min(1).max(48000), model: modelId.optional() })
   .strict();
-export type Task = z.infer<typeof taskSchema>;
-export type Result = { requestedModel: string | null; text: string };
+export const mcpTaskSchema = taskSchema.extend({ sessionId: sessionIdSchema.optional() });
+export type Task = z.infer<typeof mcpTaskSchema>;
+export type Result = { requestedModel: string | null; text: string; sessionId?: string };
 export type Delegate = (task: Task, signal: AbortSignal) => Promise<Result>;
 export type Env = Record<string, string | undefined>;
 

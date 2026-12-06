@@ -4,6 +4,8 @@ import { config } from './config.js';
 import { createApp } from './app.js';
 import { runtimeEnv } from './runtime-env.js';
 import { delegate } from './worker.js';
+import { sessionDelegate } from './codex-sessions.js';
+import type { Delegate } from './config.js';
 import { delegationDiagnostic } from './delegation-error.js';
 
 const loggedPaths = new Set([
@@ -23,14 +25,14 @@ export async function listen() {
   if (!settings.enabled)
     throw new Error('HTTP MCP is disabled. Set SIDEKICK_HTTP_ENABLED=true to enable it.');
   const shutdown = new AbortController();
-  const app = createApp(
-    settings,
+  const logged =
+    (run: Delegate): Delegate =>
     async (task, signal) => {
       const start = performance.now();
       let outcome = 'failed';
       let code: string | undefined;
       try {
-        const result = await delegate(task, signal, settings, settings.models);
+        const result = await run(task, signal);
         outcome = 'completed';
         return result;
       } catch (error) {
@@ -46,8 +48,12 @@ export async function listen() {
           }),
         );
       }
-    },
+    };
+  const app = createApp(
+    settings,
+    logged((task, signal) => delegate(task, signal, settings, settings.models)),
     shutdown.signal,
+    logged(sessionDelegate(shutdown.signal, settings, settings.models)),
   );
   const server = serve(
     {

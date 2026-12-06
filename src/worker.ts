@@ -2,12 +2,13 @@ import { execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import {
   parseModels,
   selectModel,
-  taskSchema,
+  mcpTaskSchema,
+  sessionIdSchema,
   type Config,
   type Result,
   type Task,
@@ -45,6 +46,9 @@ function executable() {
 }
 
 let active = 0;
+export const createRoot = () => mkdtemp(join(tmpdir(), 'codex-sidekick-'));
+export const removeRoot = (root: string) =>
+  rm(root, { recursive: true, force: true, maxRetries: 5 });
 
 // Online tasks do not need the operator's login, proxy settings or other service secrets.
 export function remoteEnvironment(
@@ -75,15 +79,27 @@ export function remoteEnvironment(
   return env;
 }
 
-export async function delegate(
+export function delegate(
   input: Task,
   signal?: AbortSignal,
   provider?: Pick<Config, 'provider' | 'key'>,
   allowed = models(),
 ): Promise<Result> {
+  return run(input, signal, provider, allowed, createRoot);
+}
+
+export async function run(
+  input: Task,
+  signal: AbortSignal | undefined,
+  provider: Pick<Config, 'provider' | 'key'> | undefined,
+  allowed: string[],
+  getRoot: () => Promise<string>,
+  persist = false,
+  previous?: { model: string | undefined },
+): Promise<Result> {
   if (signal?.aborted) throw new DelegationError('CANCELLED', 'Delegation cancelled.');
-  const parsed = taskSchema.parse(input);
-  const selected = selectModel(parsed, allowed);
+  const parsed = mcpTaskSchema.parse(input);
+  const selected = previous ? previous.model : selectModel(parsed, allowed);
   if (active >= 2)
     throw new DelegationError(
       'BUSY',
@@ -92,16 +108,18 @@ export async function delegate(
     );
   active++;
   try {
-    const root = await mkdtemp(join(tmpdir(), 'codex-sidekick-'));
+    const root = await getRoot();
     try {
       const cwd = join(root, 'work');
-      await mkdir(cwd, { mode: 0o700 });
+      await mkdir(cwd, { mode: 0o700, recursive: true });
+      const finalMessage = join(root, 'last-message.txt');
+      if (previous) await rm(finalMessage, { force: true });
       const args = [
         'exec',
-        '--ephemeral',
+        ...(persist ? ['--json', '--output-last-message', finalMessage] : ['--ephemeral']),
         '--skip-git-repo-check',
-        '--sandbox',
-        'read-only',
+        '-c',
+        'sandbox_mode="read-only"',
         '--ignore-rules',
         '-c',
         'approval_policy="never"',
@@ -131,10 +149,11 @@ export async function delegate(
             ]
           : []),
         ...(selected ? ['--model', selected] : []),
+        ...(previous ? ['resume', parsed.sessionId!] : []),
         '-',
       ];
       const home = join(root, 'home');
-      if (provider) await mkdir(home, { mode: 0o700 });
+      if (provider) await mkdir(home, { mode: 0o700, recursive: true });
       const env = provider
         ? remoteEnvironment(home, provider.key, process.env)
         : { ...process.env };
@@ -174,14 +193,20 @@ export async function delegate(
           `Codex failed${detail}. Try an enabled model; if the failure persists, ask the operator to check Codex and gateway configuration.`,
         );
       }
-      if (!stdout.trim())
+      const text = (persist ? await readFile(finalMessage, 'utf8') : stdout).trim();
+      if (!text)
         throw new DelegationError(
           'NO_ANSWER',
           'Codex returned no final answer. Try a more focused task or another enabled model.',
         );
-      return { requestedModel: selected ?? null, text: stdout.trim() };
+      const result = { requestedModel: selected ?? null, text };
+      if (!persist) return result;
+      if (previous) return { ...result, sessionId: parsed.sessionId! };
+      const match = /^\{"type":"thread\.started","thread_id":"([^"]+)"\}$/m.exec(stdout);
+      const sessionId = sessionIdSchema.parse(match?.[1]);
+      return { ...result, sessionId };
     } finally {
-      await rm(root, { recursive: true, force: true, maxRetries: 5 });
+      if (!persist) await removeRoot(root);
     }
   } finally {
     active--;

@@ -1,6 +1,6 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { taskSchema, type Delegate } from './config.js';
+import { mcpTaskSchema, sessionIdSchema, type Delegate } from './config.js';
 
 export function createMcp(
   models: string[],
@@ -24,9 +24,13 @@ export function createMcp(
   server.registerTool(
     'delegate_to_codex',
     {
-      description: `Ask a model to review, plan or answer using the context you provide. Uses ${mode} with the configured provider.`,
-      inputSchema: taskSchema.shape,
-      outputSchema: { requestedModel: z.string().nullable(), text: z.string() },
+      description: `Ask a model to review, plan or answer. Uses ${mode} with the configured provider. On Codex CLI servers, omit sessionId to start a new conversation or pass a returned sessionId to continue it.`,
+      inputSchema: mcpTaskSchema.shape,
+      outputSchema: {
+        requestedModel: z.string().nullable(),
+        text: z.string(),
+        sessionId: sessionIdSchema.optional(),
+      },
     },
     async (input, context) =>
       result(await delegate(input, AbortSignal.any([signal, context.signal]))),
