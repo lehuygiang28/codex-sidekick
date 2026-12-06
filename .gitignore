@@ -5,3 +5,6 @@ dist/
 !.env.example
 .npmrc
 *.log
+.wrangler/
+.dev.vars*
+coverage/

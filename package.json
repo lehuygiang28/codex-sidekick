@@ -1,17 +1,49 @@
 {
   "name": "@lehuygiang28/codex-sidekick",
   "version": "1.0.0",
-  "description": "Delegate focused tasks to Codex models from any stdio MCP client or terminal.",
+  "description": "Delegate focused tasks to Codex models over MCP or the terminal.",
   "type": "module",
-  "bin": { "codex-sidekick": "bin/sidekick.js" },
-  "files": ["bin/", "src/", "README.md", "LICENSE"],
-  "engines": { "node": ">=22" },
+  "bin": {
+    "codex-sidekick": "dist/bin/sidekick.js"
+  },
+  "files": [
+    "dist/bin/",
+    "dist/src/",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
   "author": "Lê Huy Giang (https://github.com/lehuygiang28)",
   "license": "MIT",
-  "scripts": { "test": "node --test test/codex.test.js" },
+  "scripts": {
+    "build": "tsc",
+    "prepack": "npm run build",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "npm run build && node --test dist/test/*.test.js",
+    "test:coverage": "npm run build && c8 --all --src dist/src --src dist/bin --include \"dist/{bin,src}/**/*.js\" --check-coverage --per-file --lines 100 --branches 100 --functions 100 --statements 100 --reporter text --reporter html node --test dist/test/*.test.js",
+    "check": "npm run lint && npm run format:check && npm run test:coverage"
+  },
   "dependencies": {
+    "@hono/node-server": "^2.1.11",
     "@modelcontextprotocol/sdk": "1.32.2",
     "@openai/codex": "0.166.0",
+    "hono": "^4.13.23",
     "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^26.6.11",
+    "c8": "^12.0.0",
+    "eslint": "^10.16.0",
+    "eslint-config-prettier": "^10.1.9",
+    "happy-dom": "^21.0.4",
+    "prettier": "^3.10.2",
+    "typescript": "~6.0",
+    "typescript-eslint": "^8.74.0",
+    "wrangler": "^4.171.0"
   }
 }

@@ -2,7 +2,9 @@
 !Dockerfile
 !package.json
 !package-lock.json
+!tsconfig.json
 !bin/
-!bin/sidekick.js
+!bin/*.ts
 !src/
-!src/*.js
+!src/*.ts
+!src/*.tsx

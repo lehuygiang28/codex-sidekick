@@ -8,13 +8,13 @@ Codex Sidekick lets a parent agent delegate a focused task to a Codex model and 
 2. Assign an HTTPS domain, such as `https://sidekick.example.com`. Use `/healthz` as the health-check path if configuring one in Coolify. It checks that the HTTP server is ready to accept connections; it does not call the model provider.
 3. Set these **runtime** environment variables in Coolify, then deploy:
 
-   | Variable | Value |
-   | --- | --- |
-   | `SIDEKICK_HTTP_ENABLED` | `true`. HTTP is disabled unless you opt in. Remove it or set it to `false` and redeploy to disable the remote endpoint; the HTTP process will refuse to start. |
-   | `SIDEKICK_MCP_TOKEN` | A separate random token for IDEs to authenticate to Sidekick. Generate one in a private terminal with `openssl rand -hex 32`. |
-   | `SIDEKICK_PROVIDER_URL` | Base URL of the gateway's Responses API, e.g. `https://router.example.com/v1`. Do not include `/responses`. Use HTTPS for a public upstream; plain HTTP is for private networks or local testing. For a separate 9router container, use its reachable domain or internal service address, as `localhost` refers to Sidekick itself. |
-   | `SIDEKICK_PROVIDER_API_KEY` | Your existing gateway API key (e.g. a key issued by 9router). Store it only on the server. |
-   | `SIDEKICK_MODELS` | Comma-separated exact model IDs enabled for delegation. The first is the default. |
+   | Variable                    | Value                                                                                                                                                                                                                                                                                                                               |
+   | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+   | `SIDEKICK_HTTP_ENABLED`     | `true`. HTTP is disabled unless you opt in. Remove it or set it to `false` and redeploy to disable the remote endpoint; the HTTP process will refuse to start.                                                                                                                                                                      |
+   | `SIDEKICK_MCP_TOKEN`        | A separate random token for IDEs to authenticate to Sidekick. Generate one in a private terminal with `openssl rand -hex 32`.                                                                                                                                                                                                       |
+   | `SIDEKICK_PROVIDER_URL`     | Base URL of the gateway's Responses API, e.g. `https://router.example.com/v1`. Do not include `/responses`. Use HTTPS for a public upstream; plain HTTP is for private networks or local testing. For a separate 9router container, use its reachable domain or internal service address, as `localhost` refers to Sidekick itself. |
+   | `SIDEKICK_PROVIDER_API_KEY` | Your existing gateway API key (e.g. a key issued by 9router). Store it only on the server.                                                                                                                                                                                                                                          |
+   | `SIDEKICK_MODELS`           | Optional comma-separated model IDs. The first is the default. Omit to use the 9router presets below. Set this explicitly for other providers.                                                                                                                                                                                       |
 
 4. Add the remote server to your MCP client, then ask the agent to call `list_models` and `delegate_to_codex`:
 
@@ -33,9 +33,38 @@ Codex Sidekick lets a parent agent delegate a focused task to a Codex model and 
 
 The endpoint uses stateless Streamable HTTP. Keep the client config with the token out of source control. The gateway key stays in Coolify; it is used by Codex for Responses API requests. The container does not need a checkout of the project being reviewed or a mounted Codex login. Send the relevant diff or code in the task.
 
+Open the deployment root (`/`) for the dashboard. Use the MCP token to view and filter enabled model routes and run a test delegation. The dashboard keeps the token in memory for the current tab. Change model routes through the runtime environment and redeploy.
+
+### 9router model presets
+
+When `SIDEKICK_MODELS` is absent, both online deployments enable these IDs, in order:
+
+- `cx/gpt-6.2-astra` (default)
+- `cx/gpt-6.2-sol`
+- `cx/gpt-6.1-sol`
+- `cx/gpt-5.6-sol`
+- `cx/gpt-5.6-terra`
+- `cx/gpt-5.6-luna`
+
+These are preset route IDs, not a live catalog. The gateway account and API key must have access to the selected route. Local stdio and CLI runs keep using your existing Codex defaults unless `SIDEKICK_MODELS` is set.
+
+## Deploy to Cloudflare Workers
+
+The same Hono dashboard and MCP endpoint run on Workers, using the gateway's Responses API **directly**. Workers cannot start a Codex CLI process or run its tools. Use Docker for delegation through a real Codex worker.
+
+Run `npm ci`, set `SIDEKICK_HTTP_ENABLED` to `true` in `wrangler.jsonc`, and add your HTTPS gateway base URL as `SIDEKICK_PROVIDER_URL` under `vars`. Optionally override `SIDEKICK_MODELS`. Store the two credentials as Workers secrets, then deploy:
+
+```sh
+npx wrangler secret put SIDEKICK_MCP_TOKEN
+npx wrangler secret put SIDEKICK_PROVIDER_API_KEY
+npx wrangler deploy
+```
+
+Use the resulting HTTPS domain with the same `/mcp`, `/healthz` and dashboard paths. To verify the build without publishing, run `npx wrangler deploy --dry-run`.
+
 ## Connect an agent
 
-From a checkout, run `npm ci` with Node.js 22 or newer. The package installs the native Codex CLI for supported Linux, macOS and Windows platforms (x64 or arm64). Configure Codex authentication first, for example with `npx --no-install codex login`, or use your existing Codex provider configuration. The worker inherits the server process's environment and `CODEX_HOME`.
+From a checkout, run `npm ci` and `npm run build` with Node.js 22 or newer. The package installs the native Codex CLI for supported Linux, macOS and Windows platforms (x64 or arm64). Configure Codex authentication first, for example with `npx --no-install codex login`, or use your existing Codex provider configuration. The local worker inherits the server process's environment and `CODEX_HOME`.
 
 Register the following command with your MCP client. Replace the path with the absolute path to your checkout; the outer configuration key varies by client.
 
@@ -44,7 +73,7 @@ Register the following command with your MCP client. Replace the path with the a
   "mcpServers": {
     "codex-sidekick": {
       "command": "node",
-      "args": ["/absolute/path/to/codex-sidekick/bin/sidekick.js", "serve"]
+      "args": ["/absolute/path/to/codex-sidekick/dist/bin/sidekick.js", "serve"]
     }
   }
 }
@@ -57,10 +86,16 @@ To offer a choice of models, set `SIDEKICK_MODELS` in the server environment to 
 ## Terminal
 
 ```sh
-echo 'Suggest three tests for an empty input list.' | node bin/sidekick.js ask
-node bin/sidekick.js models
+echo 'Suggest three tests for an empty input list.' | node dist/bin/sidekick.js ask
+node dist/bin/sidekick.js models
 ```
 
 `npm test` exercises stdio MCP, authenticated HTTP MCP and the CLI against a real Codex process and a local mock Responses provider. It requires no model credentials and does not verify live inference.
+
+## Development
+
+Use `npm run check` to run ESLint, Prettier, the strict TypeScript build, and tests. The coverage gate requires **100% statements, branches, functions, and lines per application file** in `bin/` and `src/`. Run `npm run test:coverage` to regenerate the HTML report at `coverage/index.html`.
+
+For a behavior change, first add a test and confirm it fails for the expected reason. Implement the change, then refactor with `npm run check` passing. Use `npm run format` to apply Prettier formatting.
 
 MIT · [lehuygiang28](https://github.com/lehuygiang28)

@@ -1,0 +1,8 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "codex-sidekick",
+  "main": "src/edge.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "vars": { "SIDEKICK_HTTP_ENABLED": "false" },
+}
