@@ -32,6 +32,7 @@ test('configuration rejects incomplete and unsafe online settings', async () => 
     { SIDEKICK_MCP_TOKEN: '' },
     { SIDEKICK_PROVIDER_API_KEY: '' },
     { SIDEKICK_PROVIDER_API_KEY: token },
+    { SIDEKICK_PROVIDER_API_KEY: ` ${token} ` },
     { SIDEKICK_PROVIDER_URL: '' },
     { SIDEKICK_PROVIDER_URL: 'http://example.test/v1' },
     { SIDEKICK_PROVIDER_URL: 'ftp://example.test/v1' },
@@ -43,6 +44,11 @@ test('configuration rejects incomplete and unsafe online settings', async () => 
   ])
     assert.throws(() => config({ ...env, ...override }, true));
   assert.throws(() => config({ ...env, SIDEKICK_PROVIDER_URL: 'ftp://example.test/v1' }, false));
+  const internal = { ...env, SIDEKICK_PROVIDER_URL: 'http://router:20128/v1' };
+  assert.throws(() => config(internal, false), /HTTPS/);
+  const optedIn = { ...internal, SIDEKICK_ALLOW_INSECURE_PROVIDER_HTTP: 'true' };
+  assert.equal(config(optedIn, false).provider, internal.SIDEKICK_PROVIDER_URL);
+  assert.throws(() => config(optedIn, true), /HTTPS/);
   assert.equal(
     (
       await edge.fetch(new Request('https://sidekick.test'), {

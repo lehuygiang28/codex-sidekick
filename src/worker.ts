@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import { parseModels, selectModel, taskSchema, type Result, type Task } from './config.js';
 
@@ -37,6 +37,32 @@ function executable() {
 }
 
 let active = 0;
+
+// Online tasks do not need the operator's login, proxy settings or other service secrets.
+export function remoteEnvironment(home: string, parent: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {
+    HOME: home,
+    USERPROFILE: home,
+    CODEX_HOME: home,
+    TMPDIR: home,
+    TEMP: home,
+    TMP: home,
+    SIDEKICK_PROVIDER_API_KEY: parent.SIDEKICK_PROVIDER_API_KEY?.trim(),
+  };
+  for (const name of [
+    'PATH',
+    'SystemRoot',
+    'WINDIR',
+    'SystemDrive',
+    'LANG',
+    'LC_ALL',
+    'SSL_CERT_FILE',
+  ]) {
+    if (parent[name] !== undefined) env[name] = parent[name];
+  }
+  return env;
+}
+
 export async function delegate(
   input: Task,
   signal?: AbortSignal,
@@ -50,8 +76,10 @@ export async function delegate(
     throw new Error('Both Codex workers are busy. Retry after a delegation finishes.');
   active++;
   try {
-    const cwd = await mkdtemp(join(tmpdir(), 'codex-sidekick-'));
+    const root = await mkdtemp(join(tmpdir(), 'codex-sidekick-'));
     try {
+      const cwd = join(root, 'work');
+      await mkdir(cwd, { mode: 0o700 });
       const args = [
         'exec',
         '--ephemeral',
@@ -73,6 +101,8 @@ export async function delegate(
           ? [
               '--ignore-user-config',
               '-c',
+              'shell_environment_policy.inherit="none"',
+              '-c',
               'model_provider="sidekick"',
               '-c',
               'model_providers.sidekick.name="Sidekick"',
@@ -87,7 +117,9 @@ export async function delegate(
         ...(selected ? ['--model', selected] : []),
         '-',
       ];
-      const env = { ...process.env };
+      const home = join(root, 'home');
+      if (provider) await mkdir(home, { mode: 0o700 });
+      const env = provider ? remoteEnvironment(home, process.env) : { ...process.env };
       delete env.SIDEKICK_MCP_TOKEN;
       const pending = promisify(execFile)(executable(), args, {
         cwd,
@@ -115,7 +147,7 @@ export async function delegate(
       if (!stdout.trim()) throw new Error('Codex returned no final answer.');
       return { requestedModel: selected ?? null, text: stdout.trim() };
     } finally {
-      await rm(cwd, { recursive: true, force: true, maxRetries: 5 });
+      await rm(root, { recursive: true, force: true, maxRetries: 5 });
     }
   } finally {
     active--;

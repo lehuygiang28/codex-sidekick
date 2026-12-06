@@ -36,7 +36,7 @@ export function selectModel(task: Task, models: string[]) {
 export function config(env: Env, edge: boolean) {
   const enabled = env.SIDEKICK_HTTP_ENABLED === 'true';
   const token = env.SIDEKICK_MCP_TOKEN ?? '';
-  const key = env.SIDEKICK_PROVIDER_API_KEY ?? '';
+  const key = (env.SIDEKICK_PROVIDER_API_KEY ?? '').trim();
   const url = URL.parse(env.SIDEKICK_PROVIDER_URL ?? '');
   const models = parseModels(
     env.SIDEKICK_MODELS,
@@ -45,18 +45,24 @@ export function config(env: Env, edge: boolean) {
   if (enabled) {
     if (!/^[A-Za-z0-9._~-]{32,}$/.test(token))
       throw new Error('Set a separate random SIDEKICK_MCP_TOKEN of at least 32 characters.');
-    if (!key.trim() || key === token)
+    if (!key || key === token)
       throw new Error('Set SIDEKICK_PROVIDER_API_KEY separately from the MCP token.');
     if (
       !url ||
-      !(url.protocol === 'https:' || (!edge && url.protocol === 'http:')) ||
+      !(
+        url.protocol === 'https:' ||
+        (!edge &&
+          url.protocol === 'http:' &&
+          (['127.0.0.1', '[::1]', 'localhost'].includes(url.hostname) ||
+            env.SIDEKICK_ALLOW_INSECURE_PROVIDER_HTTP === 'true'))
+      ) ||
       url.username ||
       url.password ||
       url.search ||
       url.hash
     ) {
       throw new Error(
-        'Set SIDEKICK_PROVIDER_URL to a Responses base URL without credentials, query or fragment. Workers require HTTPS.',
+        'Set SIDEKICK_PROVIDER_URL to an HTTPS Responses base URL without credentials, query or fragment. Node also allows loopback HTTP, or explicitly opted-in private HTTP.',
       );
     }
     if (!models.length) throw new Error('Enable at least one model in SIDEKICK_MODELS.');

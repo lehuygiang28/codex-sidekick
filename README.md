@@ -33,6 +33,10 @@ Codex Sidekick lets a parent agent delegate a focused task to a Codex model and 
 
 The endpoint uses stateless Streamable HTTP. Keep the client config with the token out of source control. The gateway key stays in Coolify; it is used by Codex for Responses API requests. The container does not need a checkout of the project being reviewed or a mounted Codex login. Send the relevant diff or code in the task.
 
+Use HTTPS between Sidekick and the gateway. Node allows plain HTTP on `localhost`, `127.0.0.1`, or `[::1]` for local use. If you previously used an HTTP Docker service name, switch to HTTPS or explicitly set `SIDEKICK_ALLOW_INSECURE_PROVIDER_HTTP=true` **only on a trusted private network**. This opt-in permits an unencrypted connection to the configured host; anyone able to observe that connection can read the provider key and task. Workers always require HTTPS.
+
+Each remote Codex process uses a temporary home and a limited environment, including the gateway key. Do not mount personal logins or sensitive files into the container. Keep the service behind the HTTPS proxy, restrict direct access to its port, and set a gateway spending limit: anyone holding the Sidekick bearer token can submit tasks. The two concurrent tasks per Node process or Worker isolate are not a deployment-wide quota.
+
 Open the deployment root (`/`) for the dashboard. Use the MCP token to view and filter enabled model routes and run a test delegation. The dashboard keeps the token in memory for the current tab. Change model routes through the runtime environment and redeploy.
 
 ### 9router model presets
