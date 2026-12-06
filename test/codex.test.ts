@@ -166,13 +166,13 @@ test('real Codex CLI routes the configured model to a mock Responses gateway', a
       await exited;
     }
   });
+  let stderr = '';
   const port = await new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('HTTP server did not start')), 5000);
     http.once('exit', (code) => {
       clearTimeout(timer);
       reject(new Error(`HTTP server exited: ${code}`));
     });
-    let stderr = '';
     http.stderr?.on('data', (chunk) => {
       stderr += chunk;
       const match = stderr.match(/listening on port (\d+)\r?\n/);
@@ -185,6 +185,10 @@ test('real Codex CLI routes the configured model to a mock Responses gateway', a
   const url = new URL(`http://127.0.0.1:${port}/mcp`);
   const headers = { Authorization: `Bearer ${token}` };
   assert.equal((await fetch(new URL('/healthz', url))).status, 200);
+  assert.equal(
+    (await fetch(new URL('/unlisted-fixture-path?value=fixture-private-query', url))).status,
+    404,
+  );
   const dashboard = await fetch(new URL('/', url));
   assert.match(await dashboard.text(), /<h1>Model routes<\/h1>/);
   assert.ok(dashboard.headers.get('Content-Security-Policy')?.includes("script-src 'self'"));
@@ -236,6 +240,13 @@ test('real Codex CLI routes the configured model to a mock Responses gateway', a
   });
   assert.equal(result.isError, undefined, JSON.stringify(result.content));
   assert.deepEqual(result.structuredContent, { requestedModel: model, text: 'CONNECTOR_OK' });
+  await vi.waitFor(() => {
+    assert.match(stderr, /"event":"http_request","route":"other","status":404/);
+    assert.match(stderr, /"event":"delegation","outcome":"completed"/);
+    assert.match(stderr, /"event":"delegation","outcome":"failed"/);
+  });
+  assert.doesNotMatch(stderr, /fixture-private-query|unlisted-fixture-path|CONNECTOR_OK|test-only/);
+  assert.ok(!stderr.includes(token));
   assert.equal(calls.length, 4);
   assert.ok(
     calls.every(

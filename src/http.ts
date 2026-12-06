@@ -5,6 +5,17 @@ import { createApp } from './app.js';
 import { runtimeEnv } from './runtime-env.js';
 import { delegate } from './worker.js';
 
+const loggedPaths = new Set([
+  '/',
+  '/healthz',
+  '/dashboard.css',
+  '/dashboard.js',
+  '/mcp',
+  '/api/models',
+  '/api/models/catalog',
+  '/api/delegate',
+]);
+
 export async function listen() {
   const env = runtimeEnv(process.env);
   const settings = config(env, false);
@@ -13,12 +24,41 @@ export async function listen() {
   const shutdown = new AbortController();
   const app = createApp(
     settings,
-    (task, signal) => delegate(task, signal, settings, settings.models),
+    async (task, signal) => {
+      const start = performance.now();
+      let outcome = 'failed';
+      try {
+        const result = await delegate(task, signal, settings, settings.models);
+        outcome = 'completed';
+        return result;
+      } finally {
+        console.error(
+          JSON.stringify({
+            event: 'delegation',
+            outcome,
+            durationMs: Math.round(performance.now() - start),
+          }),
+        );
+      }
+    },
     shutdown.signal,
   );
   const server = serve(
     {
-      fetch: app.fetch,
+      fetch: async (request) => {
+        const start = performance.now();
+        const response = await app.fetch(request);
+        const path = new URL(request.url).pathname;
+        console.error(
+          JSON.stringify({
+            event: 'http_request',
+            route: loggedPaths.has(path) ? path : 'other',
+            status: response.status,
+            durationMs: Math.round(performance.now() - start),
+          }),
+        );
+        return response;
+      },
       hostname: env.HOST ?? '127.0.0.1',
       port: Number(env.PORT ?? 3000),
       createServer,
