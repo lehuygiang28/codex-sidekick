@@ -98,6 +98,12 @@ Register the following command with your MCP client. Replace the path with the a
 
 Call `delegate_to_codex` with `{"task":"Review this function for edge cases: …"}`. Include the relevant code or diff in the task: the worker starts in an empty temporary directory with a read-only sandbox. The configured provider receives the task. The parent receives `structuredContent.text` and decides whether to use the answer.
 
+### Continue a Codex session
+
+On Node HTTP and stdio MCP, omitting `sessionId` starts a new Codex session. Save the `sessionId` from `structuredContent` (or from the JSON text fallback). Send `{"sessionId":"<returned UUID>","task":"Explain your second finding."}` to continue the same Codex conversation with `codex exec resume`. Omit `model` on follow-ups to keep the session route. To switch routes, start a new session and include the relevant context.
+
+Sessions are scoped to one running Sidekick process and expire after 12 hours idle. At the 100-session limit, a successful new session evicts the least recently used idle session; running turns are kept. A restart or redeploy invalidates the handles; with multiple replicas, follow-ups must reach the same process. Keep session IDs private: holders of the same MCP bearer token can resume a session if they know its ID. Node HTTP keeps Codex history in a private temporary home; local stdio uses your configured Codex home and its normal on-disk history. `ask` and dashboard test delegation remain one-shot. Cloudflare Workers use the direct Responses API and return `SESSIONS_UNSUPPORTED` if a session ID is supplied.
+
 ### Remote MCP errors
 
 After bearer authentication, a failed delegation returns `isError: true` with a JSON diagnostic in `content[0].text`, for example:
