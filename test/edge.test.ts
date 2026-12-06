@@ -61,15 +61,29 @@ test('edge MCP advertises 9router presets and delegates through Responses', asyn
       ],
     },
   );
-  assert.equal(
-    (
-      await client.callTool({
-        name: 'delegate_to_codex',
-        arguments: { model: 'outside-allowlist', task: 'Reply OK.' },
-      })
-    ).isError,
-    true,
-  );
+  for (const authorization of [undefined, 'Bearer wrong-token']) {
+    const denied = await edge.fetch(
+      new Request(endpoint, {
+        method: 'POST',
+        headers: authorization ? { Authorization: authorization } : {},
+      }),
+      env,
+    );
+    assert.ok(denied.status === 401 || denied.status === 403);
+    assert.doesNotMatch(await denied.text(), /MODEL_NOT_ENABLED|PROVIDER_RATE_LIMITED/);
+  }
+  const disabled = await client.callTool({
+    name: 'delegate_to_codex',
+    arguments: { model: 'outside-allowlist', task: 'Reply OK.' },
+  });
+  assert.equal(disabled.isError, true);
+  assert.match(JSON.stringify(disabled.content), /MODEL_NOT_ENABLED.*list_models/);
+  const invalid = await client.callTool({
+    name: 'delegate_to_codex',
+    arguments: { task: '   ' },
+  });
+  assert.equal(invalid.isError, true);
+  assert.match(JSON.stringify(invalid.content), /task/);
   const reply = await client.callTool({
     name: 'delegate_to_codex',
     arguments: { task: 'Reply OK.' },
@@ -86,5 +100,15 @@ test('edge MCP advertises 9router presets and delegates through Responses', asyn
   });
   assert.equal(failure.isError, true);
   assert.doesNotMatch(JSON.stringify(failure), /sensitive provider diagnostic/);
-  assert.match(JSON.stringify(failure.content), /Delegation failed/);
+  assert.match(JSON.stringify(failure.content), /PROVIDER_UNREACHABLE/);
+
+  upstream.mockResolvedValueOnce(new Response('sensitive provider body', { status: 429 }));
+  const limited = await client.callTool({
+    name: 'delegate_to_codex',
+    arguments: { task: 'Example' },
+  });
+  assert.equal(limited.isError, true);
+  assert.equal(limited.structuredContent, undefined);
+  assert.match(JSON.stringify(limited.content), /PROVIDER_RATE_LIMITED.*429/);
+  assert.doesNotMatch(JSON.stringify(limited), /sensitive provider body/);
 });

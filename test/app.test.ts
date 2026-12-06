@@ -89,6 +89,22 @@ test('remote routes enforce method, format, authentication, origin and validatio
   };
   assert.equal((await request('/mcp', 'POST', '{', json)).status, 400);
   assert.equal((await request('/mcp', 'POST', 'null', json)).status, 400);
+  const toolFailure = await request(
+    '/mcp',
+    'POST',
+    JSON.stringify({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/call',
+      params: { name: 'delegate_to_codex', arguments: { task: 'Try this' } },
+    }),
+    json,
+  );
+  assert.equal(toolFailure.status, 200);
+  const failure = await toolFailure.json();
+  assert.equal(failure.result.isError, true);
+  assert.equal(JSON.parse(failure.result.content[0].text).code, 'INTERNAL_ERROR');
+  assert.doesNotMatch(JSON.stringify(failure), /fixture|Try this/);
   assert.equal(
     (await request('/api/models', 'GET', undefined, { Origin: 'https://other.test' })).status,
     403,

@@ -12,6 +12,7 @@ import {
   type Result,
   type Task,
 } from './config.js';
+import { DelegationError } from './delegation-error.js';
 
 export function models() {
   return parseModels(process.env.SIDEKICK_MODELS);
@@ -80,11 +81,15 @@ export async function delegate(
   provider?: Pick<Config, 'provider' | 'key'>,
   allowed = models(),
 ): Promise<Result> {
-  signal?.throwIfAborted();
+  if (signal?.aborted) throw new DelegationError('CANCELLED', 'Delegation cancelled.');
   const parsed = taskSchema.parse(input);
   const selected = selectModel(parsed, allowed);
   if (active >= 2)
-    throw new Error('Both Codex workers are busy. Retry after a delegation finishes.');
+    throw new DelegationError(
+      'BUSY',
+      'Both Codex workers are busy. Retry after a delegation finishes.',
+      true,
+    );
   active++;
   try {
     const root = await mkdtemp(join(tmpdir(), 'codex-sidekick-'));
@@ -134,11 +139,11 @@ export async function delegate(
         ? remoteEnvironment(home, provider.key, process.env)
         : { ...process.env };
       delete env.SIDEKICK_MCP_TOKEN;
+      const timeout = AbortSignal.timeout(90000);
       const pending = promisify(execFile)(executable(), args, {
         cwd,
         env,
-        signal,
-        timeout: 90000,
+        signal: AbortSignal.any(signal ? [signal, timeout] : [timeout]),
         killSignal: 'SIGKILL',
         maxBuffer: 1024 * 1024,
         windowsHide: true,
@@ -150,14 +155,30 @@ export async function delegate(
       let stdout;
       try {
         ({ stdout } = await pending);
-      } catch {
-        throw new Error(
-          signal?.aborted
-            ? 'Delegation cancelled.'
-            : 'Codex failed or timed out. Check Codex login, provider configuration, and model access.',
+      } catch (error) {
+        if (signal?.aborted) throw new DelegationError('CANCELLED', 'Delegation cancelled.');
+        if (timeout.aborted)
+          throw new DelegationError(
+            'TIMEOUT',
+            'Codex timed out after 90 seconds. Try splitting the task or using a faster enabled model.',
+          );
+        const code = (error as NodeJS.ErrnoException).code;
+        if (code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER')
+          throw new DelegationError(
+            'OUTPUT_LIMIT',
+            'Codex exceeded its output limit. Ask for a shorter answer or split the task.',
+          );
+        const detail = typeof code === 'number' ? ` (exitCode: ${code})` : '';
+        throw new DelegationError(
+          'CODEX_FAILED',
+          `Codex failed${detail}. Try an enabled model; if the failure persists, ask the operator to check Codex and gateway configuration.`,
         );
       }
-      if (!stdout.trim()) throw new Error('Codex returned no final answer.');
+      if (!stdout.trim())
+        throw new DelegationError(
+          'NO_ANSWER',
+          'Codex returned no final answer. Try a more focused task or another enabled model.',
+        );
       return { requestedModel: selected ?? null, text: stdout.trim() };
     } finally {
       await rm(root, { recursive: true, force: true, maxRetries: 5 });

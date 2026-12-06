@@ -42,7 +42,7 @@ Open the deployment root (`/`) for the dashboard. Use the MCP token to view and 
 - **Check gateway catalog** compares the configured IDs against the gateway's `/v1/models` listing. It never changes the allowlist or default. A listed model can still fail inference, and a missing model can still be callable. Use **Test delegation** to verify access.
 - **IDE configuration** generates a snippet using the current public `/mcp` URL. For Cursor, merge it into `.cursor/mcp.json` and set `SIDEKICK_MCP_TOKEN` in Cursor's process environment. For VS Code, merge it into `.vscode/mcp.json`; VS Code prompts for the token. The copied JSON contains only a credential reference.
 
-The Node HTTP server writes JSON events to stderr for HTTP status and latency, and for successful or failed delegation. View them in the terminal, `docker logs`, or the Coolify log viewer. Events omit credentials, task inputs and outputs, and query strings.
+The Node HTTP server writes JSON events to stderr for HTTP status, latency, and delegation outcomes. Failed executions include the Sidekick error `code`. View events in the terminal, `docker logs`, or the Coolify log viewer. Events omit credentials, task inputs and outputs, and query strings.
 
 ### Runtime configuration file (Node and Docker)
 
@@ -97,6 +97,20 @@ Register the following command with your MCP client. Replace the path with the a
 ```
 
 Call `delegate_to_codex` with `{"task":"Review this function for edge cases: …"}`. Include the relevant code or diff in the task: the worker starts in an empty temporary directory with a read-only sandbox. The configured provider receives the task. The parent receives `structuredContent.text` and decides whether to use the answer.
+
+### Remote MCP errors
+
+After bearer authentication, a failed delegation returns `isError: true` with a JSON diagnostic in `content[0].text`, for example:
+
+```json
+{
+  "code": "MODEL_NOT_ENABLED",
+  "message": "Model is not enabled. Call list_models and use an enabled ID or omit model for the default.",
+  "retryable": false
+}
+```
+
+Check `isError` before reading the success payload. The MCP SDK can also return plain text for input validation errors; use that text to correct the tool arguments. For `BUSY` or a diagnostic with `retryable: true`, retry with bounded backoff. For `TIMEOUT`, `OUTPUT_LIMIT`, or `NO_ANSWER`, adjust the task or model before retrying. The direct Responses backend can report the upstream HTTP status; the Codex CLI backend can report a numeric exit code. Provider access or configuration errors need the Sidekick operator. Diagnostics omit raw provider bodies, subprocess output, and credentials; unexpected failures use `INTERNAL_ERROR`. A missing or invalid bearer token is rejected before delegation.
 
 To offer a choice of models, set `SIDEKICK_MODELS` in the server environment to a comma-separated list of exact model IDs supported by your provider. `list_models` returns this configured list, not a remote catalog. Pass an ID as `model` in the tool call; omitting it selects the first enabled ID or, with no list, the Codex default. Workers have a 90-second deadline and each server accepts two simultaneous tasks.
 

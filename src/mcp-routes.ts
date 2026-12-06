@@ -2,6 +2,7 @@ import { Hono, type MiddlewareHandler } from 'hono';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import type { Config, Delegate } from './config.js';
 import { createMcp } from './mcp.js';
+import { delegationDiagnostic } from './delegation-error.js';
 
 export function mcpRoutes(
   { models, mode }: Config,
@@ -24,16 +25,14 @@ export function mcpRoutes(
           400,
         );
       }
-      // The SDK includes a thrown tool error's message in the MCP response.
+      // The SDK returns a thrown message as isError text, outside the success outputSchema.
       const mcp = createMcp(
         models,
         async (input, signal) => {
           try {
             return await delegate(input, signal);
-          } catch {
-            throw new Error(
-              'Delegation failed. Check model access, provider configuration or capacity.',
-            );
+          } catch (error) {
+            throw new Error(JSON.stringify(delegationDiagnostic(error)), { cause: error });
           }
         },
         requestSignal(c.req.raw.signal),

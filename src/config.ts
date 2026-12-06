@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DelegationError } from './delegation-error.js';
 
 export const presets = [
   ['cx/gpt-6.2-astra', 'GPT-6.2 Astra'],
@@ -29,7 +30,10 @@ export function parseModels(value: string | undefined, defaults: readonly string
 
 export function selectModel(task: Task, models: string[]) {
   if (task.model && !models.includes(task.model))
-    throw new Error('Model is not enabled. See list_models.');
+    throw new DelegationError(
+      'MODEL_NOT_ENABLED',
+      'Model is not enabled. Call list_models and use an enabled ID or omit model for the default.',
+    );
   return task.model ?? models[0];
 }
 

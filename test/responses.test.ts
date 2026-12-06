@@ -16,8 +16,17 @@ test('Responses rejects invalid or oversized output and releases capacity after 
     vi.fn(() => response()),
   );
   await assert.rejects(delegate(input, signal), /rejected/);
+  for (const status of [401, 403, 400, 503]) {
+    response = () => new Response(null, { status });
+    await assert.rejects(delegate(input, signal), {
+      code: status === 401 || status === 403 ? 'PROVIDER_ACCESS_DENIED' : 'PROVIDER_REJECTED',
+      retryable: status === 503,
+    });
+  }
   response = () => new Response(null);
-  await assert.rejects(delegate(input, signal), /rejected/);
+  await assert.rejects(delegate(input, signal), /no response body/);
+  response = () => new Response('private invalid JSON');
+  await assert.rejects(delegate(input, signal), { code: 'INVALID_PROVIDER_RESPONSE' });
   response = () => new Response(' '.repeat(1024 * 1024 + 1));
   await assert.rejects(delegate(input, signal), /size limit/);
   response = () => Response.json({ status: 'incomplete' });
@@ -42,4 +51,27 @@ test('Responses rejects invalid or oversized output and releases capacity after 
   await second;
   const empty = responsesDelegate({ ...config({}, true), models: [] });
   assert.deepEqual(await empty(input, signal), { requestedModel: null, text: 'Ready' });
+});
+
+test('Responses distinguishes client cancellation from the server deadline', async () => {
+  const delegate = responsesDelegate(config({}, true));
+  const input = { task: 'Example' };
+  const request = new AbortController();
+  const deadline = new AbortController();
+  vi.spyOn(AbortSignal, 'timeout').mockReturnValue(deadline.signal);
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (_url: string, init: RequestInit) => {
+      await new Promise<void>((resolve) => init.signal!.addEventListener('abort', () => resolve()));
+      throw init.signal!.reason;
+    }),
+  );
+  const cancelled = delegate(input, request.signal);
+  request.abort();
+  await assert.rejects(cancelled, { code: 'CANCELLED' });
+  await assert.rejects(delegate(input, request.signal), { code: 'CANCELLED' });
+
+  const timedOut = delegate(input, new AbortController().signal);
+  deadline.abort();
+  await assert.rejects(timedOut, { code: 'TIMEOUT' });
 });

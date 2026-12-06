@@ -30,7 +30,7 @@ test('real Codex CLI routes the configured model to a mock Responses gateway', a
     }
     const body = JSON.parse(raw);
     if (JSON.stringify(body.input).includes('FAIL_WORKER')) {
-      reply.writeHead(400, { 'Content-Type': 'application/json' }).end('{}');
+      reply.writeHead(400, { 'Content-Type': 'application/json' }).end('fixture-private-stderr');
       return;
     }
     if (JSON.stringify(body.input).includes('WAIT_WORKER')) {
@@ -240,10 +240,17 @@ test('real Codex CLI routes the configured model to a mock Responses gateway', a
   });
   assert.equal(result.isError, undefined, JSON.stringify(result.content));
   assert.deepEqual(result.structuredContent, { requestedModel: model, text: 'CONNECTOR_OK' });
+  const failedResult = await remote.callTool({
+    name: 'delegate_to_codex',
+    arguments: { task: 'FAIL_WORKER' },
+  });
+  assert.equal(failedResult.isError, true);
+  assert.match(JSON.stringify(failedResult.content), /CODEX_FAILED.*exitCode/);
+  assert.doesNotMatch(JSON.stringify(failedResult), /fixture-private-stderr|test-only|FAIL_WORKER/);
   await vi.waitFor(() => {
     assert.match(stderr, /"event":"http_request","route":"other","status":404/);
     assert.match(stderr, /"event":"delegation","outcome":"completed"/);
-    assert.match(stderr, /"event":"delegation","outcome":"failed"/);
+    assert.match(stderr, /"event":"delegation","outcome":"failed","code":"CODEX_FAILED"/);
   });
   assert.doesNotMatch(stderr, /fixture-private-query|unlisted-fixture-path|CONNECTOR_OK|test-only/);
   assert.ok(!stderr.includes(token));
