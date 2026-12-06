@@ -1,6 +1,6 @@
 FROM node:22-bookworm-slim AS build
 WORKDIR /app
-COPY package.json package-lock.json tsconfig.json ./
+COPY package.json package-lock.json tsconfig.json tsdown.config.ts ./
 RUN npm ci
 COPY bin/ ./bin/
 COPY src/ ./src/

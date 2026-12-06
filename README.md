@@ -64,7 +64,7 @@ Use the resulting HTTPS domain with the same `/mcp`, `/healthz` and dashboard pa
 
 ## Connect an agent
 
-From a checkout, run `npm ci` and `npm run build` with Node.js 22 or newer. The package installs the native Codex CLI for supported Linux, macOS and Windows platforms (x64 or arm64). Configure Codex authentication first, for example with `npx --no-install codex login`, or use your existing Codex provider configuration. The local worker inherits the server process's environment and `CODEX_HOME`.
+From a checkout, use the latest Node.js 22 LTS to run `npm ci` and `npm run build`. The package installs the native Codex CLI for supported Linux, macOS and Windows platforms (x64 or arm64). Configure Codex authentication first, for example with `npx --no-install codex login`, or use your existing Codex provider configuration. The local worker inherits the server process's environment and `CODEX_HOME`.
 
 Register the following command with your MCP client. Replace the path with the absolute path to your checkout; the outer configuration key varies by client.
 
@@ -94,7 +94,9 @@ node dist/bin/sidekick.js models
 
 ## Development
 
-Use `npm run check` to run ESLint, Prettier, the strict TypeScript build, and tests. The coverage gate requires **100% statements, branches, functions, and lines per application file** in `bin/` and `src/`. Run `npm run test:coverage` to regenerate the HTML report at `coverage/index.html`.
+`npm run build` bundles the Node.js server and CLI with tsdown. Cloudflare Workers builds use Wrangler and the separate `src/edge.ts` entry point. Both runtimes share the Hono routes.
+
+Use `npm run check` to run ESLint, Prettier, strict TypeScript checking, and Vitest. The V8 coverage gate requires **100% statements, branches, functions, and lines per application file** in `bin/` and `src/`, including the CLI subprocesses. Run `npm run test:coverage` to regenerate the HTML report at `coverage/index.html`.
 
 For a behavior change, first add a test and confirm it fails for the expected reason. Implement the change, then refactor with `npm run check` passing. Use `npm run format` to apply Prettier formatting.
 

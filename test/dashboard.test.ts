@@ -1,23 +1,23 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import { test, vi } from 'vitest';
 import { setImmediate } from 'node:timers/promises';
 import { Window } from 'happy-dom';
 import { Dashboard } from '../src/dashboard.js';
 import { initDashboard } from '../src/dashboard-client.js';
 
-test('dashboard connects, filters, delegates and recovers from errors', async (t) => {
+test('dashboard connects, filters, delegates and recovers from errors', async ({
+  onTestFinished,
+}) => {
   const window = new Window({ url: 'https://sidekick.test/' });
-  t.after(() => window.close());
+  onTestFinished(() => window.close());
   window.document.write(String(Dashboard({ mode: 'Codex CLI', enabled: true })));
-  const globals = globalThis as Record<string, unknown>;
-  globals.document = window.document;
-  globals.location = window.location;
-  t.after(() => {
-    delete globals.document;
-    delete globals.location;
-  });
+  vi.stubGlobal('document', window.document);
+  vi.stubGlobal('location', window.location);
   let response: () => Response = () => new Response(null, { status: 401 });
-  t.mock.method(globalThis, 'fetch', () => response());
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(() => response()),
+  );
   const element = (id: string) => window.document.getElementById(id)!;
   const submit = async (id: string) => {
     element(id).dispatchEvent(new window.Event('submit', { cancelable: true }));

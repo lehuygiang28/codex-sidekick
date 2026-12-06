@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import { test, vi } from 'vitest';
 import { config } from '../src/config.js';
 import { responsesDelegate } from '../src/responses.js';
 
-test('Responses rejects invalid or oversized output and releases capacity after failures', async (t) => {
+test('Responses rejects invalid or oversized output and releases capacity after failures', async () => {
   const delegate = responsesDelegate({
     ...config({}, true),
     provider: 'https://router.example/v1',
@@ -11,7 +11,10 @@ test('Responses rejects invalid or oversized output and releases capacity after 
   const input = { task: 'Example' };
   const signal = new AbortController().signal;
   let response = () => new Response('', { status: 429 });
-  t.mock.method(globalThis, 'fetch', () => response());
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(() => response()),
+  );
   await assert.rejects(delegate(input, signal), /rejected/);
   response = () => new Response(null);
   await assert.rejects(delegate(input, signal), /rejected/);

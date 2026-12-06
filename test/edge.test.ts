@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import { test, vi } from 'vitest';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import edge from '../src/edge.js';
 
-test('edge MCP advertises 9router presets and delegates through Responses', async (t) => {
+test('edge MCP advertises 9router presets and delegates through Responses', async ({
+  onTestFinished,
+}) => {
   const token = 'fixture-mcp-token-12345678901234567890';
   const env = {
     SIDEKICK_HTTP_ENABLED: 'true',
@@ -13,7 +15,7 @@ test('edge MCP advertises 9router presets and delegates through Responses', asyn
     SIDEKICK_PROVIDER_API_KEY: 'test-only',
   };
   const endpoint = new URL('https://sidekick.example/mcp');
-  const upstream = t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+  const upstream = vi.fn(async (url: string, init: RequestInit) => {
     assert.equal(url, 'https://gateway.example/v1/responses');
     assert.equal(new Headers(init.headers).get('Authorization'), 'Bearer test-only');
     assert.equal(init.redirect, 'error');
@@ -29,12 +31,13 @@ test('edge MCP advertises 9router presets and delegates through Responses', asyn
       output: [{ type: 'message', content: [{ type: 'output_text', text: 'OK' }] }],
     });
   });
+  vi.stubGlobal('fetch', upstream);
   const transport = new StreamableHTTPClientTransport(endpoint, {
     requestInit: { headers: { Authorization: `Bearer ${token}` } },
     fetch: (request, init) => Promise.resolve(edge.fetch(new Request(request, init), env)),
   });
   const client = new Client({ name: 'edge-test', version: '1' });
-  t.after(() => client.close());
+  onTestFinished(() => client.close());
   assert.equal((await edge.fetch(new Request(endpoint), {})).status, 503);
   await client.connect(transport);
   assert.deepEqual(
@@ -64,5 +67,5 @@ test('edge MCP advertises 9router presets and delegates through Responses', asyn
       .structuredContent,
     { requestedModel: 'cx/gpt-6.2-astra', text: 'OK' },
   );
-  assert.equal(upstream.mock.callCount(), 1);
+  assert.equal(upstream.mock.calls.length, 1);
 });

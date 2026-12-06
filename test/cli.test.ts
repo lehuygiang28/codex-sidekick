@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import test from 'node:test';
+import { test } from 'vitest';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
-const entry = fileURLToPath(new URL('../bin/sidekick.js', import.meta.url));
+const entry = fileURLToPath(new URL('../dist/bin/sidekick.js', import.meta.url));
 const run = (args: string[]) =>
   promisify(execFile)(process.execPath, [entry, ...args], {
     env: { ...process.env, SIDEKICK_MODELS: 'x,y' },

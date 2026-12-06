@@ -4,7 +4,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import test from 'node:test';
+import { test, vi } from 'vitest';
 import { promisify } from 'node:util';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -13,9 +13,11 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { codexPlatform, delegate } from '../src/worker.js';
 import { listen } from '../src/http.js';
 import { once } from 'node:events';
-const entry = fileURLToPath(new URL('../bin/sidekick.js', import.meta.url));
+const entry = fileURLToPath(new URL('../dist/bin/sidekick.js', import.meta.url));
 
-test('real Codex CLI routes the configured model to a mock Responses gateway', async (t) => {
+test('real Codex CLI routes the configured model to a mock Responses gateway', async ({
+  onTestFinished,
+}) => {
   const home = await mkdtemp(join(process.env.CONNECTOR_TEST_TEMP || tmpdir(), 'connector-codex-'));
   const calls: { url: string; model: string; stream: boolean; authorized: boolean }[] = [];
   let onWaiting: (() => void) | undefined;
@@ -71,7 +73,7 @@ test('real Codex CLI routes the configured model to a mock Responses gateway', a
     reply.writeHead(200, { 'Content-Type': 'text/event-stream' });
     reply.end(events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(''));
   });
-  t.after(async () => {
+  onTestFinished(async () => {
     server.closeAllConnections();
     server.close();
     await rm(home, { recursive: true, force: true });
@@ -150,7 +152,7 @@ test('real Codex CLI routes the configured model to a mock Responses gateway', a
     execArgv: ['--import', pathToFileURL(harness).href],
     silent: true,
   });
-  t.after(async () => {
+  onTestFinished(async () => {
     if (http.exitCode === null && http.signalCode === null) {
       const exited = once(http, 'exit');
       http.send('shutdown');
@@ -209,7 +211,7 @@ test('real Codex CLI routes the configured model to a mock Responses gateway', a
 
   const remote = new Client({ name: 'remote-host', version: '1' });
   await remote.connect(new StreamableHTTPClientTransport(url, { requestInit: { headers } }));
-  t.after(() => remote.close());
+  onTestFinished(() => remote.close());
   assert.deepEqual(
     (await remote.callTool({ name: 'list_models', arguments: {} })).structuredContent,
     { models: [model] },
@@ -234,11 +236,9 @@ test('real Codex CLI routes the configured model to a mock Responses gateway', a
         call.url === '/v1/responses' && call.model === model && call.stream && call.authorized,
     ),
   );
-  t.diagnostic(
-    `stdio, CLI and authenticated HTTP → real Codex → mock POST ${calls[0].url} model=${model} stream=true provider bearer=verified; output: CONNECTOR_OK`,
-  );
-
-  t.mock.property(process, 'env', { ...httpEnv, CODEX_HOME: home });
+  for (const [name, value] of Object.entries({ ...httpEnv, CODEX_HOME: home })) {
+    vi.stubEnv(name, value);
+  }
   assert.equal(codexPlatform('win32', 'x64').binary, 'codex.exe');
   assert.equal(codexPlatform('linux', 'arm64').binary, 'codex');
   assert.throws(() => codexPlatform('linux', 'wrong'), /Unsupported/);
