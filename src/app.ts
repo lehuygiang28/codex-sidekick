@@ -41,6 +41,6 @@ export function createApp(
     .use('/api/*', protectedRoute(true))
     .use('/mcp', protectedRoute(false))
     .route('/', dashboardRoutes(settings))
-    .route('/api', delegationRoutes(settings.models, delegate, requestSignal, limitBody))
+    .route('/api', delegationRoutes(settings, delegate, requestSignal, limitBody))
     .route('/mcp', mcpRoutes(settings, delegate, requestSignal, limitBody));
 }

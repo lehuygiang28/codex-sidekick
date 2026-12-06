@@ -3,6 +3,7 @@ import { jsxRenderer } from 'hono/jsx-renderer';
 import type { Config } from './config.js';
 import { Dashboard } from './dashboard.js';
 import { dashboardScript } from './dashboard-client.js';
+import { initIdeConfig } from './dashboard-config.js';
 import { styles } from './dashboard-style.js';
 
 export function dashboardRoutes({ mode, enabled }: Config) {
@@ -18,6 +19,8 @@ export function dashboardRoutes({ mode, enabled }: Config) {
       c.body(styles, 200, { 'Content-Type': 'text/css; charset=utf-8' }),
     )
     .get('/dashboard.js', (c) =>
-      c.body(dashboardScript, 200, { 'Content-Type': 'text/javascript; charset=utf-8' }),
+      c.body(`${dashboardScript}\n;(${initIdeConfig.toString()})();`, 200, {
+        'Content-Type': 'text/javascript; charset=utf-8',
+      }),
     );
 }

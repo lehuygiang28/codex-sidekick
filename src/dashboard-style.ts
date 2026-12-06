@@ -182,10 +182,14 @@ li {
 li:last-child {
   border: 0;
 }
-#run {
+#run,
+#check-catalog,
+#copy-config {
   margin-top: 12px;
 }
 #feedback,
+#catalog-status,
+#copy-status,
 #status {
   font-size: 14px;
 }

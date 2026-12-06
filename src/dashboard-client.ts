@@ -9,9 +9,13 @@ export function initDashboard() {
   const status = element('status');
   const feedback = element('feedback');
   const answer = element('answer');
+  const checkCatalog = element<HTMLButtonElement>('check-catalog');
+  const catalogStatus = element('catalog-status');
   element('endpoint').textContent = new URL('/mcp', location.href).href;
   let token = '';
   let models: { id: string; name: string }[] = [];
+  let catalog = new Map<string, boolean>();
+  let catalogRequest: AbortController | undefined;
 
   function showRoutes() {
     const query = filter.value.trim().toLowerCase();
@@ -27,6 +31,13 @@ export function initDashboard() {
         code.textContent = id;
         if (name !== id) details.append(label, document.createElement('br'));
         details.append(code);
+        if (catalog.has(id)) {
+          const availability = document.createElement('small');
+          availability.textContent = catalog.get(id)
+            ? 'Listed by gateway'
+            : 'Not listed by gateway';
+          details.append(document.createElement('br'), availability);
+        }
         badge.className = 'badge';
         badge.textContent = id === models[0]?.id ? 'Default' : 'Enabled';
         row.append(details, badge);
@@ -40,10 +51,42 @@ export function initDashboard() {
     }
   }
   filter.addEventListener('input', showRoutes);
+  checkCatalog.addEventListener('click', async () => {
+    const request = new AbortController();
+    catalogRequest = request;
+    checkCatalog.disabled = true;
+    catalogStatus.textContent = 'Checking gateway catalog…';
+    try {
+      const reply = await fetch('/api/models/catalog', {
+        headers: { Authorization: `Bearer ${token}` },
+        signal: request.signal,
+      });
+      if (!reply.ok) throw new Error('Catalog unavailable');
+      const result = (await reply.json()) as { models: { id: string; listed: boolean }[] };
+      if (request.signal.aborted) return;
+      catalog = new Map(result.models.map(({ id, listed }) => [id, listed]));
+      catalogStatus.textContent = 'Catalog checked. Use test delegation to verify model access.';
+    } catch {
+      if (request.signal.aborted) return;
+      catalog.clear();
+      catalogStatus.textContent = 'Gateway catalog unavailable. Configured routes remain enabled.';
+    } finally {
+      if (!request.signal.aborted) {
+        catalogRequest = undefined;
+        checkCatalog.disabled = false;
+        showRoutes();
+      }
+    }
+  });
   element<HTMLFormElement>('connect').addEventListener('submit', async (event) => {
     event.preventDefault();
     const button = (event.currentTarget as HTMLFormElement).querySelector('button')!;
     button.disabled = true;
+    catalogRequest?.abort();
+    catalogRequest = undefined;
+    catalog.clear();
+    catalogStatus.textContent = '';
+    checkCatalog.disabled = true;
     status.textContent = 'Connecting…';
     try {
       const reply = await fetch('/api/models', {
@@ -73,6 +116,7 @@ export function initDashboard() {
         }),
       );
       for (const control of [filter, select, task, run]) control.disabled = !models.length;
+      checkCatalog.disabled = !models.length;
       showRoutes();
     }
   });

@@ -45,6 +45,20 @@ export function Dashboard({ mode, enabled }: { mode: string; enabled: boolean })
               <p id="status" role="status">
                 {enabled ? 'Connect to load the enabled models.' : 'Remote delegation is disabled.'}
               </p>
+              <details>
+                <summary>IDE configuration</summary>
+                <label for="ide">Editor</label>
+                <select id="ide">
+                  <option value="cursor">Cursor</option>
+                  <option value="vscode">VS Code</option>
+                </select>
+                <label for="ide-config">MCP configuration</label>
+                <textarea id="ide-config" rows={8} readonly></textarea>
+                <button id="copy-config" type="button">
+                  Copy config
+                </button>
+                <p id="copy-status" role="status"></p>
+              </details>
             </section>
             <section class="panel routes" aria-labelledby="routes">
               <div class="heading">
@@ -57,6 +71,10 @@ export function Dashboard({ mode, enabled }: { mode: string; enabled: boolean })
                 Filter routes
               </label>
               <input id="filter" placeholder="Filter model IDs" disabled />
+              <button id="check-catalog" type="button" disabled>
+                Check gateway catalog
+              </button>
+              <p id="catalog-status" role="status"></p>
               <ul id="models">
                 <li class="muted">Connect to see model routes.</li>
               </ul>

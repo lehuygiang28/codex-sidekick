@@ -1,6 +1,7 @@
 import { Hono, type MiddlewareHandler } from 'hono';
 import { validator } from 'hono/validator';
-import { presets, taskSchema, type Delegate } from './config.js';
+import { checkCatalog } from './catalog.js';
+import { presets, taskSchema, type Config, type Delegate } from './config.js';
 
 const modelNames = new Map<string, string>(presets);
 const validateTask = validator('json', (value, c) => {
@@ -14,15 +15,20 @@ const validateTask = validator('json', (value, c) => {
 });
 
 export function delegationRoutes(
-  models: string[],
+  settings: Config,
   delegate: Delegate,
   requestSignal: (signal: AbortSignal) => AbortSignal,
   limitBody: MiddlewareHandler,
 ) {
   return new Hono()
     .get('/models', (c) =>
-      c.json({ models: models.map((id) => ({ id, name: modelNames.get(id) ?? id })) }),
+      c.json({ models: settings.models.map((id) => ({ id, name: modelNames.get(id) ?? id })) }),
     )
+    .get('/models/catalog', async (c) => {
+      const models = await checkCatalog(settings, requestSignal(c.req.raw.signal));
+      if (!models) return c.json({ error: 'Gateway catalog unavailable.' }, 502);
+      return c.json({ models });
+    })
     .post('/delegate', limitBody, validateTask, async (c) => {
       try {
         return c.json(await delegate(c.req.valid('json'), requestSignal(c.req.raw.signal)));
