@@ -68,4 +68,12 @@ test('edge MCP advertises 9router presets and delegates through Responses', asyn
     { requestedModel: 'cx/gpt-6.2-astra', text: 'OK' },
   );
   assert.equal(upstream.mock.calls.length, 1);
+  upstream.mockRejectedValueOnce(new Error('sensitive provider diagnostic'));
+  const failure = await client.callTool({
+    name: 'delegate_to_codex',
+    arguments: { task: 'Example' },
+  });
+  assert.equal(failure.isError, true);
+  assert.doesNotMatch(JSON.stringify(failure), /sensitive provider diagnostic/);
+  assert.match(JSON.stringify(failure.content), /Delegation failed/);
 });

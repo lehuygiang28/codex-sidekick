@@ -24,7 +24,21 @@ export function mcpRoutes(
           400,
         );
       }
-      const mcp = createMcp(models, delegate, requestSignal(c.req.raw.signal), mode);
+      // The SDK includes a thrown tool error's message in the MCP response.
+      const mcp = createMcp(
+        models,
+        async (input, signal) => {
+          try {
+            return await delegate(input, signal);
+          } catch {
+            throw new Error(
+              'Delegation failed. Check model access, provider configuration or capacity.',
+            );
+          }
+        },
+        requestSignal(c.req.raw.signal),
+        mode,
+      );
       const transport = new WebStandardStreamableHTTPServerTransport({ enableJsonResponse: true });
       try {
         await mcp.connect(transport);
