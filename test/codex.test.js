@@ -9,6 +9,7 @@ import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 const entry = fileURLToPath(new URL('../bin/sidekick.js', import.meta.url));
 
 test('real Codex CLI routes the configured model to a mock Responses gateway', async (t) => {
@@ -56,7 +57,41 @@ test('real Codex CLI routes the configured model to a mock Responses gateway', a
   run.child.stdin.end('Reply CONNECTOR_OK.');
   const { stdout } = await run;
   assert.match(stdout, /CONNECTOR_OK/);
-  assert.equal(calls.length, 2);
+  const token = 'fixture-mcp-token-12345678901234567890';
+  const httpEnv = {
+    ...env, HOST: '127.0.0.1', PORT: '0', SIDEKICK_HTTP_ENABLED: 'true',
+    SIDEKICK_MCP_TOKEN: token, SIDEKICK_PROVIDER_URL: endpoint, SIDEKICK_PROVIDER_API_KEY: 'test-only',
+  };
+  await assert.rejects(promisify(execFile)(process.execPath, [entry, 'serve-http'], {
+    env: { ...httpEnv, SIDEKICK_HTTP_ENABLED: '' }, timeout: 5000,
+  }), /HTTP MCP is disabled/);
+  const http = execFile(process.execPath, [entry, 'serve-http'], { env: httpEnv });
+  t.after(() => http.kill());
+  const port = await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('HTTP server did not start')), 5000);
+    http.once('exit', code => { clearTimeout(timer); reject(new Error(`HTTP server exited: ${code}`)); });
+    let stderr = '';
+    http.stderr.on('data', chunk => {
+      stderr += chunk;
+      const match = stderr.match(/listening on port (\d+)\r?\n/);
+      if (match) { clearTimeout(timer); resolve(match[1]); }
+    });
+  });
+  const url = new URL(`http://127.0.0.1:${port}/mcp`);
+  const headers = { Authorization: `Bearer ${token}` };
+  assert.equal((await fetch(new URL('/healthz', url))).status, 200);
+  assert.equal((await fetch(url, { method: 'POST' })).status, 401);
+  assert.equal((await fetch(url, { method: 'POST', headers: { ...headers, Origin: 'https://example.com' } })).status, 403);
+  assert.equal((await fetch(url, { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: ' '.repeat(330 * 1024) })).status, 413);
+
+  const remote = new Client({ name: 'remote-host', version: '1' });
+  await remote.connect(new StreamableHTTPClientTransport(url, { requestInit: { headers } }));
+  t.after(() => remote.close());
+  assert.deepEqual((await remote.callTool({ name: 'list_models', arguments: {} })).structuredContent.models, [model]);
+  const result = await remote.callTool({ name: 'delegate_to_codex', arguments: { task: 'Reply CONNECTOR_OK.' } });
+  assert.equal(result.isError, undefined, JSON.stringify(result.content));
+  assert.deepEqual(result.structuredContent, { requestedModel: model, text: 'CONNECTOR_OK' });
+  assert.equal(calls.length, 3);
   assert.ok(calls.every(call => call.url === '/v1/responses' && call.model === model && call.stream && call.authorized));
-  t.diagnostic(`POST ${calls[0].url} model=${model} stream=true tools=true bearer=verified; Codex output: CONNECTOR_OK`);
+  t.diagnostic(`stdio, CLI and authenticated HTTP → real Codex → mock POST ${calls[0].url} model=${model} stream=true provider bearer=verified; output: CONNECTOR_OK`);
 });

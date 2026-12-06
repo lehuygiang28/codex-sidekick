@@ -1,6 +1,37 @@
 # Codex Sidekick
 
-Codex Sidekick lets a parent agent delegate a focused task to a Codex model and get its answer back. Connect it to any IDE or agent that supports local MCP over stdio, or pipe a task into the CLI. Each call starts a fresh Codex CLI worker.
+Codex Sidekick lets a parent agent delegate a focused task to a Codex model and get its answer back. Connect your IDE or agent over local MCP (stdio) or remote MCP (HTTPS), or pipe a task into the CLI. Each call starts a fresh Codex CLI worker.
+
+## Deploy to Coolify
+
+1. Create an application from this repository. Select **Dockerfile** as the build pack, keep the base directory at the repository root, and set the exposed port to `3000`.
+2. Assign an HTTPS domain, such as `https://sidekick.example.com`. Use `/healthz` as the health-check path if configuring one in Coolify. It checks that the HTTP server is ready to accept connections; it does not call the model provider.
+3. Set these **runtime** environment variables in Coolify, then deploy:
+
+   | Variable | Value |
+   | --- | --- |
+   | `SIDEKICK_HTTP_ENABLED` | `true`. HTTP is disabled unless you opt in. Remove it or set it to `false` and redeploy to disable the remote endpoint; the HTTP process will refuse to start. |
+   | `SIDEKICK_MCP_TOKEN` | A separate random token for IDEs to authenticate to Sidekick. Generate one in a private terminal with `openssl rand -hex 32`. |
+   | `SIDEKICK_PROVIDER_URL` | Base URL of the gateway's Responses API, e.g. `https://router.example.com/v1`. Do not include `/responses`. Use HTTPS for a public upstream; plain HTTP is for private networks or local testing. For a separate 9router container, use its reachable domain or internal service address, as `localhost` refers to Sidekick itself. |
+   | `SIDEKICK_PROVIDER_API_KEY` | Your existing gateway API key (e.g. a key issued by 9router). Store it only on the server. |
+   | `SIDEKICK_MODELS` | Comma-separated exact model IDs enabled for delegation. The first is the default. |
+
+4. Add the remote server to your MCP client, then ask the agent to call `list_models` and `delegate_to_codex`:
+
+   ```json
+   {
+     "mcpServers": {
+       "codex-sidekick": {
+         "url": "https://sidekick.example.com/mcp",
+         "headers": {
+           "Authorization": "Bearer YOUR_SIDEKICK_MCP_TOKEN"
+         }
+       }
+     }
+   }
+   ```
+
+The endpoint uses stateless Streamable HTTP. Keep the client config with the token out of source control. The gateway key stays in Coolify; it is used by Codex for Responses API requests. The container does not need a checkout of the project being reviewed or a mounted Codex login. Send the relevant diff or code in the task.
 
 ## Connect an agent
 
@@ -30,6 +61,6 @@ echo 'Suggest three tests for an empty input list.' | node bin/sidekick.js ask
 node bin/sidekick.js models
 ```
 
-`npm test` exercises an independent MCP client and the CLI against a real Codex process and a local mock Responses provider. It requires no model credentials and does not verify live inference.
+`npm test` exercises stdio MCP, authenticated HTTP MCP and the CLI against a real Codex process and a local mock Responses provider. It requires no model credentials and does not verify live inference.
 
 MIT · [lehuygiang28](https://github.com/lehuygiang28)

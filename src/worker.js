@@ -27,7 +27,7 @@ function executable() {
 }
 
 let active = 0;
-export async function delegate(input, signal) {
+export async function delegate(input, signal, provider) {
   const { task, model } = taskSchema.parse(input);
   const allowed = models();
   const selected = model ?? allowed[0];
@@ -40,8 +40,15 @@ export async function delegate(input, signal) {
     const args = ['exec', '--ephemeral', '--skip-git-repo-check', '--sandbox', 'read-only', '--ignore-rules',
       '-c', 'approval_policy="never"', '-c', 'web_search="disabled"', '-c', 'mcp_servers={}',
       ...['shell_tool', 'unified_exec', 'plugins', 'hooks', 'multi_agent'].flatMap(feature => ['--disable', feature]),
+      ...(provider ? ['--ignore-user-config', '-c', 'model_provider="sidekick"',
+        '-c', 'model_providers.sidekick.name="Sidekick"',
+        '-c', `model_providers.sidekick.base_url=${JSON.stringify(provider)}`,
+        '-c', 'model_providers.sidekick.env_key="SIDEKICK_PROVIDER_API_KEY"',
+        '-c', 'model_providers.sidekick.wire_api="responses"'] : []),
       ...(selected ? ['--model', selected] : []), '-'];
-    const pending = promisify(execFile)(executable(), args, { cwd, signal, timeout: 90000, killSignal: 'SIGKILL', maxBuffer: 1024 * 1024, windowsHide: true });
+    const env = { ...process.env };
+    delete env.SIDEKICK_MCP_TOKEN;
+    const pending = promisify(execFile)(executable(), args, { cwd, env, signal, timeout: 90000, killSignal: 'SIGKILL', maxBuffer: 1024 * 1024, windowsHide: true });
     pending.child.stdin.on('error', () => {});
     pending.child.stdin.end(task);
     let stdout;
