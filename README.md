@@ -1,45 +1,35 @@
-# Cursor Codex Connector
+# Codex Sidekick
 
-**Use models from your own OpenAI-compatible endpoint inside Cursor Chat.** Keep Composer, Grok, or another Cursor model as your main agent. Use `/ccc` to delegate a review, plan, or focused question and get the result back in the same chat. No BYOK changes are required. The extension can also generate provider configuration for the official Codex extension.
+Codex Sidekick lets a parent agent delegate a focused task to a Codex model and get its answer back. Connect it to any IDE or agent that supports local MCP over stdio, or pipe a task into the CLI. Each call starts a fresh Codex CLI worker.
 
-```text
-/ccc Ask review-model to review this diff and summarize the problems it finds.
+## Connect an agent
+
+From a checkout, run `npm ci` with Node.js 22 or newer. The package installs the native Codex CLI for supported Linux, macOS and Windows platforms (x64 or arm64). Configure Codex authentication first, for example with `npx --no-install codex login`, or use your existing Codex provider configuration. The worker inherits the server process's environment and `CODEX_HOME`.
+
+Register the following command with your MCP client. Replace the path with the absolute path to your checkout; the outer configuration key varies by client.
+
+```json
+{
+  "mcpServers": {
+    "codex-sidekick": {
+      "command": "node",
+      "args": ["/absolute/path/to/codex-sidekick/bin/sidekick.js", "serve"]
+    }
+  }
+}
 ```
 
-`review-model` is an alias you save for an exact model ID on your endpoint. The external model receives the task and context selected by Cursor. Cursor keeps control of local files, commands, and edits.
+Call `delegate_to_codex` with `{"task":"Review this function for edge cases: …"}`. Include the relevant code or diff in the task: the worker starts in an empty temporary directory with a read-only sandbox. The configured provider receives the task. The parent receives `structuredContent.text` and decides whether to use the answer.
 
-## Quick start
+To offer a choice of models, set `SIDEKICK_MODELS` in the server environment to a comma-separated list of exact model IDs supported by your provider. `list_models` returns this configured list, not a remote catalog. Pass an ID as `model` in the tool call; omitting it selects the first enabled ID or, with no list, the Codex default. Workers have a 90-second deadline and each server accepts two simultaneous tasks.
 
-1. With Node.js 22 or newer, run `npm ci` and `npm run package`. In Cursor, choose **Extensions → Install from VSIX** and select `cursor-codex-connector.vsix`.
-2. Open **Model Gateway** from the Activity Bar. Choose **Gateway settings → Set Base URL** (for example, `https://gateway.example.com/v1`), then add an API key if required. You choose the endpoint; none is preconfigured on a fresh install. Remote endpoints must use HTTPS; loopback HTTP is also supported.
-3. Add a route. Give it an alias such as `review-model` and select or manually enter the exact model ID. Run **Test stream** to check the route before using it.
-4. In a trusted local Cursor workspace, open Agent chat and type `/ccc`. With no task it lists enabled routes. Append a task to delegate, and approve the MCP call if Cursor asks. If the skill is missing after installation, run **Developer: Reload Window**.
-
-## Which endpoints work?
-
-| Feature | Endpoint requirement |
-| --- | --- |
-| Model list in the dashboard | OpenAI-compatible `GET /models` relative to your base URL. If unavailable, enter model IDs manually. |
-| `/ccc` delegation and saved-route streaming test | `POST /responses` with streaming text and a completion event. A Chat Completions-only endpoint cannot run these features. |
-| Official Codex integration | `POST /responses` with streaming and support for the tool calls Codex uses. |
-
-Route aliases and order are saved locally. You can disable one route or pause all Connector routing from the dashboard. The API key is stored in the editor's SecretStorage, scoped to the endpoint. Delegation sends the selected task and context to the endpoint and any upstream model it uses.
-
-## Use with the official Codex extension
-
-Install the official Codex extension separately. In **Model Gateway**, test your saved route, then select **Generate Codex config**. Merge the generated values into Codex's `config.toml` as described in the output. For authenticated endpoints, set the environment variable named in the generated TOML and fully restart the editor. The generated config contains the variable name, never the key. Start a new Codex thread and check your endpoint's request logs to confirm which model served it.
-
-## MCP and development
-
-The extension registers a local Streamable HTTP MCP server in Cursor. `list_routes` and `delegate_to_gpt` power `/ccc`; clients can also read `ccc://routes/enabled` or request the `ccc-delegate` prompt. The external model gets no direct filesystem or shell access. Standalone CLI clients and hosted agents do not automatically inherit the extension's local MCP connection.
+## Terminal
 
 ```sh
-npm ci
-npm test
-npm run test:codex  # Requires the Codex CLI; uses a mock gateway.
-npm run package    # Builds cursor-codex-connector.vsix.
+echo 'Suggest three tests for an empty input list.' | node bin/sidekick.js ask
+node bin/sidekick.js models
 ```
 
-See [`src/mcp.ts`](src/mcp.ts) for MCP tool contracts, [`src/router-ui.ts`](src/router-ui.ts) for route state, and [`src/gateway.ts`](src/gateway.ts) for gateway requests.
+`npm test` exercises an independent MCP client and the CLI against a real Codex process and a local mock Responses provider. It requires no model credentials and does not verify live inference.
 
-Independent project maintained by [Lê Huy Giang](https://github.com/lehuygiang28). [MIT license](LICENSE).
+MIT · [lehuygiang28](https://github.com/lehuygiang28)

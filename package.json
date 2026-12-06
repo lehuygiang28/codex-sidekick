@@ -1,131 +1,17 @@
 {
-  "name": "cursor-codex-connector",
-  "displayName": "Cursor Codex Connector",
-  "description": "Delegate tasks from Cursor to OpenAI-compatible models and generate provider configuration for Codex.",
-  "version": "0.4.1",
-  "publisher": "cursor-codex-connector",
+  "name": "@lehuygiang28/codex-sidekick",
+  "version": "1.0.0",
+  "description": "Delegate focused tasks to Codex models from any stdio MCP client or terminal.",
+  "type": "module",
+  "bin": { "codex-sidekick": "bin/sidekick.js" },
+  "files": ["bin/", "src/", "README.md", "LICENSE"],
+  "engines": { "node": ">=22" },
+  "author": "Lê Huy Giang (https://github.com/lehuygiang28)",
   "license": "MIT",
-  "author": { "name": "Lê Huy Giang", "url": "https://github.com/lehuygiang28" },
-  "repository": { "type": "git", "url": "https://github.com/lehuygiang28/cursor-codex-connector.git" },
-  "engines": {
-    "vscode": "^1.96.0",
-    "node": ">=22"
-  },
-  "categories": [
-    "AI"
-  ],
-  "extensionKind": [
-    "ui"
-  ],
-  "main": "./dist/extension.js",
-  "activationEvents": ["onStartupFinished"],
-  "capabilities": { "untrustedWorkspaces": { "supported": "limited", "description": "Cursor MCP delegation requires a trusted workspace." } },
-  "contributes": {
-    "viewsContainers": {
-      "activitybar": [
-        {
-          "id": "cursorCodexRouter",
-          "title": "Model Gateway",
-          "icon": "media/router.svg"
-        }
-      ]
-    },
-    "views": {
-      "cursorCodexRouter": [
-        {
-          "type": "webview",
-          "id": "cursorCodex.dashboard",
-          "name": "Routing Dashboard"
-        }
-      ]
-    },
-    "commands": [
-      {
-        "command": "cursorCodex.open",
-        "title": "Open Model Gateway Sidebar",
-        "category": "Cursor Codex Connector"
-      },
-      {
-        "command": "cursorCodex.addRoute",
-        "title": "Add Model Route",
-        "category": "Cursor Codex Connector",
-        "icon": "$(add)"
-      },
-      {
-        "command": "cursorCodex.connectionAction",
-        "title": "Gateway Connection Action"
-      },
-      {
-        "command": "cursorCodex.routeAction",
-        "title": "Gateway Route Action"
-      },
-      {
-        "command": "cursorCodex.manage",
-        "title": "Manage Gateway Connection and Model Routes",
-        "category": "Cursor Codex Connector"
-      },
-      {
-        "command": "cursorCodex.setupCursor",
-        "title": "Set Up Cursor Model Picker",
-        "category": "Cursor Codex Connector"
-      },
-      {
-        "command": "cursorCodex.setupCodex",
-        "title": "Generate Codex Gateway Configuration",
-        "category": "Cursor Codex Connector"
-      },
-      {
-        "command": "cursorCodex.testGateway",
-        "title": "Test Gateway Streaming",
-        "category": "Cursor Codex Connector"
-      }
-    ],
-    "menus": {
-      "view/title": [
-        {
-          "command": "cursorCodex.addRoute",
-          "when": "view == cursorCodex.dashboard",
-          "group": "navigation"
-        }
-      ],
-      "commandPalette": [
-        {
-          "command": "cursorCodex.connectionAction",
-          "when": "false"
-        },
-        {
-          "command": "cursorCodex.routeAction",
-          "when": "false"
-        }
-      ]
-    }
-  },
-  "scripts": {
-    "typecheck": "tsc -p tsconfig.json",
-    "build": "npm run build:host && npm run build:dashboard",
-    "build:host": "esbuild src/extension.ts --bundle --external:vscode --platform=node --target=node20 --format=cjs --outdir=dist",
-    "build:test": "esbuild src/*.ts --platform=node --target=node20 --format=cjs --outdir=dist/test",
-    "build:dashboard": "esbuild webview/dashboard.tsx --bundle --minify --target=chrome128 --outdir=dist",
-    "pretest": "npm run typecheck && npm run build && npm run build:test",
-    "test": "node --test test/gateway.test.js test/router-ui.test.js test/mcp.test.js",
-    "pretest:codex": "npm run build:test",
-    "test:codex": "node --test test/codex.test.js",
-    "vscode:prepublish": "npm run typecheck && npm run build",
-    "package": "vsce package --no-dependencies --out cursor-codex-connector.vsix"
-  },
-  "devDependencies": {
-    "@radix-ui/react-dropdown-menu": "2.2.2",
-    "@types/node": "22.20.7",
-    "@types/react": "19.3.3",
-    "@types/react-dom": "19.3.0",
-    "@types/vscode": "1.96.0",
-    "@vscode/vsce": "4.1.1",
-    "esbuild": "0.28.2",
+  "scripts": { "test": "node --test test/codex.test.js" },
+  "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",
-    "lucide-react": "1.88.0",
-    "react": "19.3.1",
-    "react-dom": "19.3.1",
-    "typescript": "7.0.2",
+    "@openai/codex": "0.166.0",
     "zod": "4.6.7"
   }
 }
