@@ -1,4 +1,5 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { z } from 'zod';
 import { taskSchema, type Delegate } from './config.js';
 
 export function createMcp(
@@ -14,7 +15,10 @@ export function createMcp(
   });
   server.registerTool(
     'list_models',
-    { description: 'List configured model IDs; an empty list means use the Codex default.' },
+    {
+      description: 'List configured model IDs; an empty list means use the Codex default.',
+      outputSchema: { models: z.array(z.string()) },
+    },
     () => result({ models }),
   );
   server.registerTool(
@@ -22,6 +26,7 @@ export function createMcp(
     {
       description: `Ask a model to review, plan or answer using the context you provide. Uses ${mode} with the configured provider.`,
       inputSchema: taskSchema.shape,
+      outputSchema: { requestedModel: z.string().nullable(), text: z.string() },
     },
     async (input, context) =>
       result(await delegate(input, AbortSignal.any([signal, context.signal]))),

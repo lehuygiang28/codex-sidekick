@@ -40,6 +40,14 @@ test('edge MCP advertises 9router presets and delegates through Responses', asyn
   onTestFinished(() => client.close());
   assert.equal((await edge.fetch(new Request(endpoint), {})).status, 503);
   await client.connect(transport);
+  const { tools } = await client.listTools();
+  assert.deepEqual(
+    tools.map(({ name, outputSchema }) => [name, outputSchema?.required]),
+    [
+      ['list_models', ['models']],
+      ['delegate_to_codex', ['requestedModel', 'text']],
+    ],
+  );
   assert.deepEqual(
     (await client.callTool({ name: 'list_models', arguments: {} })).structuredContent,
     {
@@ -62,11 +70,14 @@ test('edge MCP advertises 9router presets and delegates through Responses', asyn
     ).isError,
     true,
   );
-  assert.deepEqual(
-    (await client.callTool({ name: 'delegate_to_codex', arguments: { task: 'Reply OK.' } }))
-      .structuredContent,
-    { requestedModel: 'cx/gpt-6.2-astra', text: 'OK' },
-  );
+  const reply = await client.callTool({
+    name: 'delegate_to_codex',
+    arguments: { task: 'Reply OK.' },
+  });
+  assert.deepEqual(reply.structuredContent, { requestedModel: 'cx/gpt-6.2-astra', text: 'OK' });
+  assert.deepEqual(reply.content, [
+    { type: 'text', text: JSON.stringify(reply.structuredContent) },
+  ]);
   assert.equal(upstream.mock.calls.length, 1);
   upstream.mockRejectedValueOnce(new Error('sensitive provider diagnostic'));
   const failure = await client.callTool({
