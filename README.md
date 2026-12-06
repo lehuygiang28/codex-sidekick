@@ -39,6 +39,11 @@ Each remote Codex process uses a temporary home and a limited environment, inclu
 
 Open the deployment root (`/`) for the dashboard. Use the MCP token to view and filter enabled model routes and run a test delegation. The dashboard keeps the token in memory for the current tab. Change model routes through the runtime environment and redeploy.
 
+- **Check gateway catalog** compares the configured IDs against the gateway's `/v1/models` listing. It never changes the allowlist or default. A listed model can still fail inference, and a missing model can still be callable. Use **Test delegation** to verify access.
+- **IDE configuration** generates a snippet using the current public `/mcp` URL. For Cursor, merge it into `.cursor/mcp.json` and set `SIDEKICK_MCP_TOKEN` in Cursor's process environment. For VS Code, merge it into `.vscode/mcp.json`; VS Code prompts for the token. The copied JSON contains only a credential reference.
+
+The Node HTTP server writes JSON events to stderr for HTTP status and latency, and for successful or failed delegation. View them in the terminal, `docker logs`, or the Coolify log viewer. Events omit credentials, task inputs and outputs, and query strings.
+
 ### Runtime configuration file (Node and Docker)
 
 `serve-http` can also read a dotenv file at startup. Set `SIDEKICK_ENV_FILE` to its path. The file accepts the Sidekick server settings above, `SIDEKICK_ALLOW_INSECURE_PROVIDER_HTTP`, `HOST`, and `PORT`. Process environment variables take precedence, even when set to an empty value. No file is loaded by default, and a configured file that cannot be read prevents startup.
@@ -73,6 +78,8 @@ npx wrangler deploy
 Use the resulting HTTPS domain with the same `/mcp`, `/healthz` and dashboard paths. To verify the build without publishing, run `npx wrangler deploy --dry-run`.
 
 ## Connect an agent
+
+For agent hosts that discover project skills, use the [Codex Sidekick skill](.agents/skills/codex-sidekick/SKILL.md). To enable it in another project, copy the `codex-sidekick` skill directory into that project's `.agents/skills/` alongside its existing skills. The host still needs the MCP connection configured separately.
 
 From a checkout, use the latest Node.js 22 LTS to run `npm ci` and `npm run build`. The package installs the native Codex CLI for supported Linux, macOS and Windows platforms (x64 or arm64). Configure Codex authentication first, for example with `npx --no-install codex login`, or use your existing Codex provider configuration. The local worker inherits the server process's environment and `CODEX_HOME`.
 
