@@ -39,6 +39,12 @@ Each remote Codex process uses a temporary home and a limited environment, inclu
 
 Open the deployment root (`/`) for the dashboard. Use the MCP token to view and filter enabled model routes and run a test delegation. The dashboard keeps the token in memory for the current tab. Change model routes through the runtime environment and redeploy.
 
+### Runtime configuration file (Node and Docker)
+
+`serve-http` can also read a dotenv file at startup. Set `SIDEKICK_ENV_FILE` to its path. The file accepts the Sidekick server settings above, `SIDEKICK_ALLOW_INSECURE_PROVIDER_HTTP`, `HOST`, and `PORT`. Process environment variables take precedence, even when set to an empty value. No file is loaded by default, and a configured file that cannot be read prevents startup.
+
+In Docker/Coolify, mount the file read-only at a path readable by the container's `node` user, and set `SIDEKICK_ENV_FILE` to the container path. Keep credentials out of the image and source control. Restart the process or recreate the container to apply changes; no image rebuild is needed. Cloudflare Workers use runtime bindings and secrets instead of this file.
+
 ### 9router model presets
 
 When `SIDEKICK_MODELS` is absent, both online deployments enable these IDs, in order:

@@ -135,6 +135,7 @@ test('real Codex CLI routes the configured model to a mock Responses gateway', a
     SIDEKICK_PROVIDER_URL: endpoint,
     SIDEKICK_PROVIDER_API_KEY: 'test-only',
   };
+  const provider = { provider: endpoint, key: 'test-only' };
   await assert.rejects(
     promisify(execFile)(process.execPath, [entry, 'serve-http'], {
       env: { ...httpEnv, SIDEKICK_HTTP_ENABLED: '' },
@@ -147,8 +148,14 @@ test('real Codex CLI routes the configured model to a mock Responses gateway', a
     harness,
     `process.on('message', () => { process.emit('SIGINT'); process.disconnect(); });`,
   );
+  const runtimeFile = join(home, '.env');
+  await writeFile(runtimeFile, 'SIDEKICK_PROVIDER_API_KEY=test-only\nSIDEKICK_MODELS=ignored\n', {
+    mode: 0o600,
+  });
+  const fileEnv: NodeJS.ProcessEnv = { ...httpEnv, SIDEKICK_ENV_FILE: runtimeFile };
+  delete fileEnv.SIDEKICK_PROVIDER_API_KEY;
   const http = fork(entry, ['serve-http'], {
-    env: httpEnv,
+    env: fileEnv,
     execArgv: ['--import', pathToFileURL(harness).href],
     silent: true,
   });
@@ -251,19 +258,19 @@ test('real Codex CLI routes the configured model to a mock Responses gateway', a
     requestedModel: null,
     text: 'CONNECTOR_OK',
   });
-  await assert.rejects(delegate({ task: 'EMPTY_WORKER' }, undefined, endpoint), /no final answer/);
-  await assert.rejects(delegate({ task: 'FAIL_WORKER' }, undefined, endpoint), /Codex failed/);
+  await assert.rejects(delegate({ task: 'EMPTY_WORKER' }, undefined, provider), /no final answer/);
+  await assert.rejects(delegate({ task: 'FAIL_WORKER' }, undefined, provider), /Codex failed/);
   const wait = new Promise<void>((resolve) => {
     onWaiting = resolve;
   });
   const abort = new AbortController();
-  const first = delegate({ task: 'WAIT_WORKER' }, abort.signal, endpoint);
-  const second = delegate({ task: 'WAIT_WORKER' }, abort.signal, endpoint);
+  const first = delegate({ task: 'WAIT_WORKER' }, abort.signal, provider);
+  const second = delegate({ task: 'WAIT_WORKER' }, abort.signal, provider);
   const cancelled = Promise.all([
     assert.rejects(first, /cancelled/),
     assert.rejects(second, /cancelled/),
   ]);
-  await assert.rejects(delegate({ task: 'busy' }, abort.signal, endpoint), /busy/);
+  await assert.rejects(delegate({ task: 'busy' }, abort.signal, provider), /busy/);
   await wait;
   abort.abort();
   await cancelled;

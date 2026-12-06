@@ -4,7 +4,14 @@ import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { promisify } from 'node:util';
-import { parseModels, selectModel, taskSchema, type Result, type Task } from './config.js';
+import {
+  parseModels,
+  selectModel,
+  taskSchema,
+  type Config,
+  type Result,
+  type Task,
+} from './config.js';
 
 export function models() {
   return parseModels(process.env.SIDEKICK_MODELS);
@@ -39,7 +46,11 @@ function executable() {
 let active = 0;
 
 // Online tasks do not need the operator's login, proxy settings or other service secrets.
-export function remoteEnvironment(home: string, parent: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+export function remoteEnvironment(
+  home: string,
+  key: string,
+  parent: NodeJS.ProcessEnv,
+): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {
     HOME: home,
     USERPROFILE: home,
@@ -47,7 +58,7 @@ export function remoteEnvironment(home: string, parent: NodeJS.ProcessEnv): Node
     TMPDIR: home,
     TEMP: home,
     TMP: home,
-    SIDEKICK_PROVIDER_API_KEY: parent.SIDEKICK_PROVIDER_API_KEY?.trim(),
+    SIDEKICK_PROVIDER_API_KEY: key,
   };
   for (const name of [
     'PATH',
@@ -66,7 +77,7 @@ export function remoteEnvironment(home: string, parent: NodeJS.ProcessEnv): Node
 export async function delegate(
   input: Task,
   signal?: AbortSignal,
-  provider?: string,
+  provider?: Pick<Config, 'provider' | 'key'>,
   allowed = models(),
 ): Promise<Result> {
   signal?.throwIfAborted();
@@ -107,7 +118,7 @@ export async function delegate(
               '-c',
               'model_providers.sidekick.name="Sidekick"',
               '-c',
-              `model_providers.sidekick.base_url=${JSON.stringify(provider)}`,
+              `model_providers.sidekick.base_url=${JSON.stringify(provider.provider)}`,
               '-c',
               'model_providers.sidekick.env_key="SIDEKICK_PROVIDER_API_KEY"',
               '-c',
@@ -119,7 +130,9 @@ export async function delegate(
       ];
       const home = join(root, 'home');
       if (provider) await mkdir(home, { mode: 0o700 });
-      const env = provider ? remoteEnvironment(home, process.env) : { ...process.env };
+      const env = provider
+        ? remoteEnvironment(home, provider.key, process.env)
+        : { ...process.env };
       delete env.SIDEKICK_MCP_TOKEN;
       const pending = promisify(execFile)(executable(), args, {
         cwd,

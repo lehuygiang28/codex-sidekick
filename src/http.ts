@@ -2,23 +2,25 @@ import { createServer } from 'node:http';
 import { serve } from '@hono/node-server';
 import { config } from './config.js';
 import { createApp } from './app.js';
+import { runtimeEnv } from './runtime-env.js';
 import { delegate } from './worker.js';
 
 export async function listen() {
-  const settings = config(process.env, false);
+  const env = runtimeEnv(process.env);
+  const settings = config(env, false);
   if (!settings.enabled)
     throw new Error('HTTP MCP is disabled. Set SIDEKICK_HTTP_ENABLED=true to enable it.');
   const shutdown = new AbortController();
   const app = createApp(
     settings,
-    (task, signal) => delegate(task, signal, settings.provider, settings.models),
+    (task, signal) => delegate(task, signal, settings, settings.models),
     shutdown.signal,
   );
   const server = serve(
     {
       fetch: app.fetch,
-      hostname: process.env.HOST ?? '127.0.0.1',
-      port: Number(process.env.PORT ?? 3000),
+      hostname: env.HOST ?? '127.0.0.1',
+      port: Number(env.PORT ?? 3000),
       createServer,
       serverOptions: { requestTimeout: 15000, headersTimeout: 10000 },
       overrideGlobalObjects: false,
