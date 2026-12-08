@@ -62,6 +62,11 @@ test('configuration rejects incomplete and unsafe online settings', async () => 
   assert.deepEqual(parseModels(' a, a, b , '), ['a', 'b']);
   assert.throws(() => parseModels('a model'));
   assert.equal(selectModel({ task: 'x', model: 'b' }, ['a', 'b']), 'b');
+  assert.equal(config(env, false).cli, 'codex');
+  assert.equal(config(env, false).mode, 'Codex CLI');
+  assert.equal(config({ ...env, SIDEKICK_CLI: 'opencode' }, false).mode, 'OpenCode CLI');
+  assert.equal(config({ ...env, SIDEKICK_CLI: 'opencode' }, true).mode, 'Responses API');
+  assert.throws(() => config({ ...env, SIDEKICK_CLI: 'curl' }, false), /SIDEKICK_CLI/);
 });
 
 test('remote routes enforce method, format, authentication, origin and validation', async () => {

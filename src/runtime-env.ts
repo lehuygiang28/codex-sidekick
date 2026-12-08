@@ -11,6 +11,8 @@ const runtimeKeys = [
   'SIDEKICK_PROVIDER_API_KEY',
   'SIDEKICK_ALLOW_INSECURE_PROVIDER_HTTP',
   'SIDEKICK_MODELS',
+  'SIDEKICK_CLI',
+  'SIDEKICK_OPENCODE_BIN',
 ] as const;
 
 export function runtimeEnv(env: Env): Env {

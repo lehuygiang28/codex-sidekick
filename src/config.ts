@@ -11,6 +11,28 @@ export const presets = [
 ] as const;
 
 const modelId = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/);
+export const cliSchema = z.enum(['codex', 'opencode']);
+export type Cli = z.infer<typeof cliSchema>;
+
+export function parseCli(value: string | undefined): Cli {
+  if (value === undefined || value.trim() === '') return 'codex';
+  const parsed = cliSchema.safeParse(value.trim().toLowerCase());
+  if (!parsed.success) throw new Error('Set SIDEKICK_CLI to codex or opencode.');
+  return parsed.data;
+}
+
+function cliMode(cli: Cli) {
+  switch (cli) {
+    case 'codex':
+      return 'Codex CLI';
+    case 'opencode':
+      return 'OpenCode CLI';
+    default: {
+      const unexpected: never = cli;
+      return unexpected;
+    }
+  }
+}
 export const sessionIdSchema = z.uuid();
 export const taskSchema = z
   .object({ task: z.string().trim().min(1).max(48000), model: modelId.optional() })
@@ -48,6 +70,7 @@ export function config(env: Env, edge: boolean) {
     env.SIDEKICK_MODELS,
     presets.map(([id]) => id),
   );
+  const cli = edge ? 'codex' : parseCli(env.SIDEKICK_CLI);
   if (enabled) {
     if (!/^[A-Za-z0-9._~-]{32,}$/.test(token))
       throw new Error('Set a separate random SIDEKICK_MCP_TOKEN of at least 32 characters.');
@@ -79,7 +102,8 @@ export function config(env: Env, edge: boolean) {
     key,
     models,
     provider: url?.href.replace(/\/+$/, '') ?? '',
-    mode: edge ? 'Responses API' : 'Codex CLI',
+    cli,
+    mode: edge ? 'Responses API' : cliMode(cli),
   };
 }
 

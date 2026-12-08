@@ -3,8 +3,7 @@ import { serve } from '@hono/node-server';
 import { config } from './config.js';
 import { createApp } from './app.js';
 import { runtimeEnv } from './runtime-env.js';
-import { delegate } from './worker.js';
-import { sessionDelegate } from './codex-sessions.js';
+import { createNodeDelegate } from './node-delegate.js';
 import type { Delegate } from './config.js';
 import { delegationDiagnostic } from './delegation-error.js';
 
@@ -49,12 +48,8 @@ export async function listen() {
         );
       }
     };
-  const app = createApp(
-    settings,
-    logged((task, signal) => delegate(task, signal, settings, settings.models)),
-    shutdown.signal,
-    logged(sessionDelegate(shutdown.signal, settings, settings.models)),
-  );
+  const nodeDelegate = createNodeDelegate(settings, shutdown.signal);
+  const app = createApp(settings, logged(nodeDelegate), shutdown.signal, logged(nodeDelegate));
   const server = serve(
     {
       fetch: async (request) => {

@@ -135,7 +135,7 @@ test('real Codex CLI routes the configured model to a mock Responses gateway', a
   const { stdout } = await run;
   assert.match(stdout, /CONNECTOR_OK/);
   const token = 'fixture-mcp-token-12345678901234567890';
-  const httpEnv = {
+  const httpEnv: NodeJS.ProcessEnv = {
     ...env,
     HOST: '127.0.0.1',
     PORT: '0',
@@ -144,6 +144,8 @@ test('real Codex CLI routes the configured model to a mock Responses gateway', a
     SIDEKICK_PROVIDER_URL: endpoint,
     SIDEKICK_PROVIDER_API_KEY: 'test-only',
   };
+  delete httpEnv.SIDEKICK_CLI;
+  delete httpEnv.SIDEKICK_OPENCODE_BIN;
   const provider = { provider: endpoint, key: 'test-only' };
   await assert.rejects(
     promisify(execFile)(process.execPath, [entry, 'serve-http'], {
@@ -242,7 +244,14 @@ test('real Codex CLI routes the configured model to a mock Responses gateway', a
     body: JSON.stringify({ model, task: 'Reply CONNECTOR_OK.' }),
   });
   assert.equal(dashboardResult.status, 200);
-  assert.deepEqual(await dashboardResult.json(), { requestedModel: model, text: 'CONNECTOR_OK' });
+  const dashboardJson = (await dashboardResult.json()) as {
+    requestedModel: string;
+    text: string;
+    sessionId?: string;
+  };
+  assert.equal(dashboardJson.requestedModel, model);
+  assert.equal(dashboardJson.text, 'CONNECTOR_OK');
+  assert.match(dashboardJson.sessionId ?? '', /^[a-f0-9-]{36}$/);
   const result = await remote.callTool({
     name: 'delegate_to_codex',
     arguments: { task: 'SESSION_CONTEXT_MARKER. Reply CONNECTOR_OK.' },
