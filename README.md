@@ -15,6 +15,7 @@ Codex Sidekick lets a parent agent delegate a focused task to a Codex model and 
    | `SIDEKICK_PROVIDER_URL`     | Base URL of the gateway's Responses API, e.g. `https://router.example.com/v1`. Do not include `/responses`. Use HTTPS for a public upstream; plain HTTP is for private networks or local testing. For a separate 9router container, use its reachable domain or internal service address, as `localhost` refers to Sidekick itself. |
    | `SIDEKICK_PROVIDER_API_KEY` | Your existing gateway API key (e.g. a key issued by 9router). Store it only on the server.                                                                                                                                                                                                                                          |
    | `SIDEKICK_MODELS`           | Optional comma-separated model IDs. The first is the default. Omit to use the 9router presets below. Set this explicitly for other providers.                                                                                                                                                                                       |
+   | `SIDEKICK_CLI`              | Optional worker on Node HTTP: `codex` (default) or `opencode`. `npm ci` installs `@opencode/cli` for the host platform (including Docker `npm ci --omit=dev`). Override the binary with `SIDEKICK_OPENCODE_BIN`, or rely on `opencode` on `PATH` if the optional package is absent. Workers ignore this and use the Responses API.  |
 
 4. Add the remote server to your MCP client, then ask the agent to call `list_models` and `delegate_to_codex`:
 
@@ -46,7 +47,7 @@ The Node HTTP server writes JSON events to stderr for HTTP status, latency, and 
 
 ### Runtime configuration file (Node and Docker)
 
-`serve-http` can also read a dotenv file at startup. Set `SIDEKICK_ENV_FILE` to its path. The file accepts the Sidekick server settings above, `SIDEKICK_ALLOW_INSECURE_PROVIDER_HTTP`, `HOST`, and `PORT`. Process environment variables take precedence, even when set to an empty value. No file is loaded by default, and a configured file that cannot be read prevents startup.
+`serve-http` can also read a dotenv file at startup. Set `SIDEKICK_ENV_FILE` to its path. The file accepts the Sidekick server settings above, `SIDEKICK_ALLOW_INSECURE_PROVIDER_HTTP`, `SIDEKICK_CLI` (`codex` or `opencode`), `SIDEKICK_OPENCODE_BIN`, `HOST`, and `PORT`. Process environment variables take precedence, even when set to an empty value. No file is loaded by default, and a configured file that cannot be read prevents startup.
 
 In Docker/Coolify, mount the file read-only at a path readable by the container's `node` user, and set `SIDEKICK_ENV_FILE` to the container path. Keep credentials out of the image and source control. Restart the process or recreate the container to apply changes; no image rebuild is needed. Cloudflare Workers use runtime bindings and secrets instead of this file.
 
@@ -67,6 +68,8 @@ These are preset route IDs, not a live catalog. The gateway account and API key 
 
 The same Hono dashboard and MCP endpoint run on Workers, using the gateway's Responses API **directly**. Workers cannot start a Codex CLI process or run its tools. Use Docker for delegation through a real Codex worker.
 
+On Node HTTP, `SIDEKICK_CLI` selects the local worker. The default is `codex`, which runs the Codex CLI and can resume a returned `sessionId`. Set `SIDEKICK_CLI=opencode` to run the OpenCode CLI instead (`opencode run`) against the same gateway URL and API key. `npm ci` installs `@opencode/cli` for the host platform, including Docker images that run `npm ci --omit=dev`. Set `SIDEKICK_OPENCODE_BIN` to override the binary. If the optional package is absent, Sidekick runs the `opencode` command on `PATH`. OpenCode mode does not resume Codex sessions. Cloudflare Workers ignore `SIDEKICK_CLI` and keep using the Responses API directly.
+
 Run `npm ci`, set `SIDEKICK_HTTP_ENABLED` to `true` in `wrangler.jsonc`, and add your HTTPS gateway base URL as `SIDEKICK_PROVIDER_URL` under `vars`. Optionally override `SIDEKICK_MODELS`. Store the two credentials as Workers secrets, then deploy:
 
 ```sh
@@ -81,7 +84,7 @@ Use the resulting HTTPS domain with the same `/mcp`, `/healthz` and dashboard pa
 
 For agent hosts that discover project skills, use the [Codex Sidekick skill](.agents/skills/codex-sidekick/SKILL.md). To enable it in another project, copy the `codex-sidekick` skill directory into that project's `.agents/skills/` alongside its existing skills. The host still needs the MCP connection configured separately.
 
-From a checkout, use the latest Node.js 22 LTS to run `npm ci` and `npm run build`. The package installs the native Codex CLI for supported Linux, macOS and Windows platforms (x64 or arm64). Configure Codex authentication first, for example with `npx --no-install codex login`, or use your existing Codex provider configuration. The local worker inherits the server process's environment and `CODEX_HOME`.
+From a checkout, use the latest Node.js 22 LTS to run `npm ci` and `npm run build`. That installs the native Codex CLI and the optional OpenCode CLI for the host platform (Linux, macOS, or Windows, x64 or arm64). Configure Codex authentication first, for example with `npx --no-install codex login`, or use your existing Codex provider configuration. The local worker inherits the server process's environment and `CODEX_HOME`.
 
 Register the following command with your MCP client. Replace the path with the absolute path to your checkout; the outer configuration key varies by client.
 
